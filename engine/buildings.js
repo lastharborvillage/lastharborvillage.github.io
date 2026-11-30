@@ -317,6 +317,29 @@
     return { dw, dx0, dh: P.doorType === 'barn' ? 13 : 10 };
   }
   // Draws a building whose 2x2 plot has its top-left at (x, y) world px. L = lights list.
+  // Christmas (2026-11-29): world.story.xmas (map.xmasFor), set by draw.js renderWorld through setXmas.
+  let XMAS = null;
+  const setXmas = (x) => { XMAS = x || null; };
+  const XMAS_BULBS = ['ember', 'gold', 'teal', 'rose', 'sea3'];
+  // a string of coloured bulbs along the eaves, from x0 to x1, sagging a little between the hooks
+  function xmasString(c, x0, x1, y, t, Lights) {
+    for (let x = x0; x <= x1; x++) {
+      const yy = y + Math.round(Math.sin(((x - x0) % 8) / 8 * Math.PI) * 1.4);
+      px(c, 'wood4', x, yy);
+      if ((x - x0) % 3 === 1) {
+        const k = Math.floor((x - x0) / 3), on = (Math.floor(t * 1.5) + k) % 5 !== 0;
+        px(c, on ? XMAS_BULBS[k % XMAS_BULBS.length] : 'stone2', x, yy + 1);
+        if (on && Lights) Lights.push({ x: x + 0.5, y: yy + 1.5, r: k % 2 ? 0 : 6, kind: 'bulb', col: XMAS_BULBS[k % XMAS_BULBS.length], px: x, py: yy + 1 });
+      }
+    }
+  }
+  // a wreath on the door: a ring of green with berries and a red bow at the bottom
+  function wreath(c, cx, cy) {
+    for (const [dx, dy] of [[-1, -2], [0, -2], [1, -2], [-2, -1], [2, -1], [-2, 0], [2, 0], [-2, 1], [2, 1], [-1, 2], [1, 2]]) px(c, dy < 0 ? 'moss' : 'pine', cx + dx, cy + dy);
+    px(c, 'moss2', cx - 1, cy - 1); px(c, 'moss2', cx + 1, cy - 1);
+    px(c, 'ember', cx + 2, cy - 1); px(c, 'ember', cx - 2, cy);
+    px(c, 'ember', cx - 1, cy + 2); px(c, 'ember', cx + 1, cy + 2); px(c, 'ember2', cx, cy + 2); px(c, 'ember', cx, cy + 3);
+  }
   function drawBuilding(c, x, y, P, t, Lights, lay = { dx: 0, dy: 0, door: 0 }) {
     const cx = x + 16 + lay.dx;
     const by = y + 30 + lay.dy;
@@ -422,6 +445,8 @@
     const pf = PROP[P.prop];
     if (!pf) throw new Error('unknown building prop ' + P.prop);
     pf(c, cx + P.side * (w / 2 - 5), by + 4, t, P.seed % 13, Lights);
+    if (P.xmasLights) xmasString(c, wx - 1, wx + w, wy + (P.bunting ? 3 : 1), t, Lights);
+    if (P.wreath) { const { dw, dx0, dh } = doorBox(P, cx); wreath(c, dx0 + Math.floor(dw / 2), wb - dh + 4); }
   }
 
   // ---- special shapes (added 2026-11-08) ----
@@ -748,6 +773,10 @@
     // door (2026-11-11, was a gold sign on a post in the yard)
     P.founder = LH.map.isFounder(v);
     if (h.paint) applyPaint(P, h.paint);
+    if (XMAS) { // Christmas: a wreath on every door; roof lights on a growing share of homes (fixed order per villager)
+      P.wreath = true;
+      if ((C.hashStr('xmas|' + v.id) % 1000) / 1000 < XMAS.lights) P.xmasLights = true;
+    }
     return P;
   }
   // The middle of a home's drawn door (x) and the ground in front of it (y), world px: where its path
@@ -1130,8 +1159,50 @@
     add(15.7 * T, () => canopyStall(c, -1.9 * T, 15.7 * T, 'green', ['moss', 'ember', 'gold']));
     add(15.4 * T, () => stall(c, 4.4 * T, 15.4 * T, 'blue', ['rose', 'plum', 'cream', 'teal']));
     add(15.9 * T, () => cart(c, 0.4 * T, 15.9 * T, ['ember', 'gold', 'moss', 'ember']));
-    add(12.7 * T, () => goodsPile(c, 0.6 * T, 12.7 * T));
+    // Christmas: the tree stands where the goods pile was (behind the fountain, the middle of the square)
+    if (XMAS && XMAS.tree) add(12.9 * T, () => xmasTree(c, 0.6 * T, 12.9 * T, XMAS.tree, t, Lights));
+    else add(12.7 * T, () => goodsPile(c, 0.6 * T, 12.7 * T));
+  }
+  // The market Christmas tree (2026-11-29), x = middle, by = ground. Stage 1 a bare fir in a wooden tub,
+  // 2 a gold garland, 3 baubles, 4 twinkling lights, a star on top and presents underneath.
+  function xmasTree(c, x, by, st, t, Lights) {
+    x = Math.round(x); by = Math.round(by);
+    rect(c, 'ink', x - 5, by - 6, 10, 6); rect(c, 'wood', x - 4, by - 5, 8, 5); rect(c, 'wood3', x - 4, by - 5, 8, 1); rect(c, 'wood2', x - 4, by - 2, 8, 1);
+    rect(c, 'ink', x - 1, by - 9, 3, 3); px(c, 'wood2', x, by - 8);
+    const tiers = [[17, 11, 0], [14, 11, 10], [11, 10, 20], [7, 9, 29]]; // [half width, rows, rise]
+    const inside = [];
+    for (const [w, rows, rise] of tiers) {
+      const yb = by - 9 - rise;
+      for (let r = 0; r < rows; r++) {
+        const half = Math.max(1, Math.round(w * (1 - r / rows)));
+        rect(c, 'ink', x - half - 1, yb - r, half * 2 + 3, 1);
+        rect(c, 'pine', x - half, yb - r, half + 1, 1); rect(c, 'pine2', x + 1, yb - r, half, 1);
+        if (r < 2) { rect(c, 'pine2', x - half, yb - r, half * 2 + 1, 1); }
+        for (let dx = -half + 1; dx < half; dx++) inside.push([x + dx, yb - r, w, r, rows]);
+      }
+      rect(c, 'white', x - Math.round(w * 0.5), yb - rows + 2, Math.round(w * 0.35), 1); // a little snow on the tier
+      rect(c, 'white', x + Math.round(w * 0.2), yb - rows + 3, Math.round(w * 0.3), 1);
+    }
+    const topY = by - 9 - 29 - 9;
+    if (st >= 2) for (const [w, rows, rise] of tiers) { // a garland: a gold line falling across each tier
+      const yb = by - 9 - rise;
+      for (let i = -w + 2; i <= w - 2; i++) px(c, i % 2 ? 'gold' : 'gold2', x + i, yb - Math.round(rows * 0.45) + Math.round(i * 0.3));
+    }
+    const pts = inside.filter((p, i) => C.h2(p[0], p[1], 51) < 0.07 && p[3] > 1);
+    if (st >= 3) pts.forEach(([bx, byy], i) => { if (i % 2) return; const k = ['ember', 'gold', 'sea3', 'rose', 'white'][i % 5]; px(c, k, bx, byy); });
+    if (st >= 4) {
+      pts.forEach(([bx, byy], i) => { if (!(i % 2)) return; const on = (Math.floor(t * 2) + i) % 3 !== 0; px(c, on ? 'lanternhi' : 'lantern2', bx, byy); if (on && Lights) Lights.push({ x: bx + 0.5, y: byy + 0.5, r: i % 4 === 1 ? 7 : 0, kind: 'bulb', col: 'lanternhi', px: bx, py: byy }); });
+      // the star
+      for (const [dx, dy] of [[0, -3], [-1, -2], [0, -2], [1, -2], [-3, -1], [-2, -1], [-1, -1], [0, -1], [1, -1], [2, -1], [3, -1], [-1, 0], [0, 0], [1, 0], [-2, 1], [2, 1]]) px(c, 'ink', x + dx, topY + dy - 1);
+      for (const [dx, dy] of [[0, -2], [-1, -1], [0, -1], [1, -1], [-2, -1], [2, -1], [0, 0], [-1, 0], [1, 0]]) { px(c, dx || dy ? 'gold' : 'lanternhi', x + dx, topY + dy - 1); if (Lights) Lights.push({ x, y: topY, r: 0, kind: 'bulb', col: dx || dy ? 'gold' : 'lanternhi', px: x + dx, py: topY + dy - 1 }); }
+      if (Lights) Lights.push({ x: x + 0.5, y: topY - 1.5, r: 16, kind: 'lamp' });
+      // presents
+      for (const [dx, w2, h2, k, rb] of [[-13, 7, 5, 'ember', 'gold'], [-6, 5, 4, 'sea3', 'white'], [7, 7, 6, 'plum', 'gold'], [14, 5, 3, 'gold', 'ember2']]) {
+        const gx = x + dx - Math.floor(w2 / 2), gy = by - h2 + 1;
+        rect(c, 'ink', gx - 1, gy - 1, w2 + 2, h2 + 1); rect(c, k, gx, gy, w2, h2); rect(c, rb, gx + Math.floor(w2 / 2), gy, 1, h2); rect(c, rb, gx, gy + 1, w2, 1); px(c, rb, gx + Math.floor(w2 / 2) - 1, gy - 2); px(c, rb, gx + Math.floor(w2 / 2) + 1, gy - 2);
+      }
+    } else px(c, 'gold2', x, topY);
   }
 
-  LH.bld = { STYLE, TRADE, ICONS, PAINTS, spec, homeSpec, doorOf, drawBuilding, drawHome, drawCommon, drawYard, yardOf, gardenHome, drawGarden, gardenLook, marketSquare };
+  LH.bld = { STYLE, TRADE, ICONS, PAINTS, spec, homeSpec, doorOf, drawBuilding, drawHome, drawCommon, drawYard, yardOf, gardenHome, drawGarden, gardenLook, marketSquare, setXmas };
 })();

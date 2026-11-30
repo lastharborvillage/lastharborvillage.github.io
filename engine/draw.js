@@ -36,7 +36,10 @@
     const n = parseInt(hex.slice(1), 16);
     return (rgbCache[name] = [(n >> 16) & 255, (n >> 8) & 255, n & 255]);
   };
-  const col = (name) => { if (!PAL[name]) throw new Error('unknown palette colour ' + name); return PAL[name]; };
+  // Winter (2026-11-29): while the ground is drawn (landTile), REMAP turns its greens into snow.
+  let REMAP = null;
+  const SNOW_GROUND = { grass: 'white', moss: 'foam2', moss2: 'fog2' };
+  const col = (name) => { if (!PAL[name]) throw new Error('unknown palette colour ' + name); return PAL[(REMAP && REMAP[name]) || name]; };
   function rect(c, name, x, y, w, h) { c.fillStyle = col(name); c.fillRect(Math.round(x), Math.round(y), w, h); }
   function px(c, name, x, y) { c.fillStyle = col(name); c.fillRect(Math.round(x), Math.round(y), 1, 1); }
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
@@ -407,12 +410,13 @@
     if (type === 'grass' || type === 'rockgrass') {
       rect(g, 'grass', 0, 0, T, T);
       for (let i = 0; i < 7; i++) { const x = Math.floor(r() * 15), y = Math.floor(r() * 15); px(g, 'moss', x, y); px(g, 'moss', x + 1, y - 1); }
-      if (variant === 3) { const x = 3 + Math.floor(r() * 10), y = 3 + Math.floor(r() * 10); px(g, ['rose', 'gold', 'white'][Math.floor(r() * 3)], x, y); px(g, 'moss2', x, y + 1); }
+      if (variant === 3 && SEASON !== 'winter') { const x = 3 + Math.floor(r() * 10), y = 3 + Math.floor(r() * 10); px(g, ['rose', 'gold', 'white'][Math.floor(r() * 3)], x, y); px(g, 'moss2', x, y + 1); }
+      if (SEASON === 'winter') for (let i = 0; i < 3; i++) { const x = Math.floor(r() * 13), y = Math.floor(r() * 15); px(g, 'moss2', x, y); px(g, 'moss', x + 1, y); px(g, 'moss', x + 2, y); } // little drifts
       if (type === 'rockgrass') { const x = 2 + Math.floor(r() * 9), y = 4 + Math.floor(r() * 8); rect(g, 'stone2', x, y + 1, 5, 3); rect(g, 'stone', x, y, 4, 3); rect(g, 'stone3', x + 1, y, 2, 1); }
     } else if (type === 'darkgrass') {
       rect(g, 'moss', 0, 0, T, T); speck('moss2', 14); speck('grass', 4);
     } else if (type === 'sand') {
-      rect(g, 'sand', 0, 0, T, T); speck('sand2', 9); if (variant === 2) { px(g, 'white', 6, 9); px(g, 'rose', 7, 9); }
+      rect(g, 'sand', 0, 0, T, T); speck('sand2', 9); if (SEASON === 'winter') { speck('white', 10); speck('cream', 6); } if (variant === 2) { px(g, 'white', 6, 9); px(g, 'rose', 7, 9); }
     } else if (type === 'rock') {
       rect(g, 'stone2', 0, 0, T, T);
       for (let i = 0; i < 4; i++) { const x = Math.floor(r() * 12), y = Math.floor(r() * 12); rect(g, 'stone', x, y, 4, 3); rect(g, 'stone3', x, y, 3, 1); }
@@ -491,7 +495,10 @@
       const [crop, dir] = String(variant).split('-');
       const row = (i, col, w = 2) => dir === 'v' ? rect(g, col, i, 0, w, T) : rect(g, col, 0, i, T, w);
       const dot = (i, j, col) => dir === 'v' ? px(g, col, i, j) : px(g, col, j, i);
-      if (crop === 'wheat' || crop === 'barley') {
+      if (SEASON === 'winter') { // winter: a snowed-over field, the furrows still showing, a little earth or stubble here and there
+        rect(g, 'grass', 0, 0, T, T);
+        for (let i = 2; i < T; i += 4) { row(i, 'moss', 1); for (let j = 0; j < T; j++) if (r() < 0.12) dot(i, j, crop === 'wheat' || crop === 'barley' ? 'sand2' : 'wood2'); }
+      } else if (crop === 'wheat' || crop === 'barley') {
         rect(g, crop === 'wheat' ? 'gold' : 'sand', 0, 0, T, T);
         for (let i = 3; i < T; i += 4) row(i, crop === 'wheat' ? 'gold2' : 'sand2', 1);
         for (let k = 0; k < 10; k++) dot(Math.floor(r() * 4) * 4 + 1, Math.floor(r() * T), crop === 'wheat' ? 'lanternhi' : 'cream');
@@ -512,6 +519,8 @@
     } else {
       rect(g, 'ink', 0, 0, T, T);
     }
+    if (SEASON === 'winter' && ['path', 'road', 'cobble', 'yard', 'rock'].includes(type)) { speck('white', 14); speck('foam2', 8); }
+    if (SEASON === 'winter' && (type === 'footpath' || type === 'footpath-dark' || type === 'stonepath' || type === 'stonepath-dark')) for (let i = 0; i < 8; i++) px(g, i % 3 ? 'white' : 'foam2', Math.floor(r() * T), 6 + Math.floor(r() * 7));
     tileCache.set(key, c);
     return c;
   }
@@ -568,9 +577,13 @@
   // (with red or blue berries), flower (in bloom), fern (forest floor), heather (low, purple; the coast),
   // gorse (spiky, yellow flowers; the coast). Autumn turns the shrubs and berry bushes warmer.
   function drawBush(c, x, y, kind, seed, t) {
+    if (SEASON === 'winter') return snowy(c, x - 10, y - 14, 20, 16, (g) => drawBush0(g, x, y, kind, seed, t), 2);
+    return drawBush0(c, x, y, kind, seed, t);
+  }
+  function drawBush0(c, x, y, kind, seed, t) {
     const m = (n) => ((seed % n) + n) % n; // seeds can be negative (tiles left of 0)
     c.globalAlpha = 0.22; rect(c, 'ink', x - 5, y - 1, 10, 2); c.globalAlpha = 1;
-    const autumn = SEASON === 'autumn';
+    const autumn = SEASON === 'autumn' || SEASON === 'winter';
     if (kind === 'fern') {
       const k = autumn && m(2) ? ['lantern2', 'gold2'] : ['moss', 'moss2'];
       for (const [dx, h, s2] of [[-4, 5, -1], [-2, 7, -1], [0, 8, 0], [2, 7, 1], [4, 5, 1]]) for (let i = 0; i < h; i++) px(c, i % 2 ? k[1] : k[0], x + dx + Math.round(s2 * i / 3), y - i);
@@ -587,7 +600,7 @@
     }
     const cols = autumn && kind !== 'flower' ? [['gold', 'lantern', 'lantern2'], ['lantern', 'ember', 'ember2'], ['moss', 'moss2', 'pine']][m(3)] : ['moss', 'moss2', 'pine'];
     leafy(c, [[x - 2, y - 4, 4, 3.5], [x + 2, y - 4, 4, 3.5], [x, y - 6, 3.5, 3]], cols, seed, 0.05);
-    if (kind === 'berry') { const b = m(2) ? 'ember' : 'sea2'; for (let i = 0; i < 4; i++) px(c, b, x - 4 + Math.floor(C.h2(seed, i, 33) * 9), y - 7 + Math.floor(C.h2(i, seed, 34) * 5)); }
+    if (kind === 'berry' && SEASON !== 'winter') { const b = m(2) ? 'ember' : 'sea2'; for (let i = 0; i < 4; i++) px(c, b, x - 4 + Math.floor(C.h2(seed, i, 33) * 9), y - 7 + Math.floor(C.h2(i, seed, 34) * 5)); }
     if (kind === 'flower' && !autumn) { const f = ['rose', 'white', 'gold', 'plum'][m(4)]; for (let i = 0; i < 5; i++) px(c, f, x - 4 + Math.floor(C.h2(seed, i, 35) * 9), y - 8 + Math.floor(C.h2(i, seed, 36) * 6)); }
   }
 
@@ -638,11 +651,84 @@
     for (let i = 0; i < 4; i++) { const r = C.h2(seed, i, 77), q = C.h2(i, seed, 78); const x = Math.round(mx - sx * 0.6 + r * sx * 0.9), y = Math.round(my - sy * 0.6 + q * sy * 0.9); if (inside(x, y) && inside(x + 1, y)) { px(c, hi, x, y); px(c, hi, x + 1, y); } }
   }
   const crown = (c, cx, cy, rx, ry, cols, seed, lumpy) => leafy(c, [[cx, cy, rx, ry]], cols, seed, lumpy);
+  // Winter (2026-11-29): snow on the tops of things. draw(g) draws the thing into a scratch canvas (world
+  // coordinates, box x0,y0,w,h); every pixel whose upper neighbour is empty is a top edge, and the snow
+  // lies just under its outline, deep pixels thick (thinner now and then), its lower row a cool shadow.
+  // Thin lines (1 px, nothing under them) keep their colour. Outside winter it just draws.
+  let snowCv = null, snowG = null;
+  const INK = [27, 23, 36];
+  function snowy(c, x0, y0, w, h, draw, deep = 3) {
+    if (SEASON !== 'winter') return draw(c);
+    x0 = Math.floor(x0); y0 = Math.floor(y0); w = Math.ceil(w); h = Math.ceil(h);
+    if (!snowCv || snowCv.width < w || snowCv.height < h) { snowCv = canvas(Math.max(w, snowCv ? snowCv.width : 0), Math.max(h, snowCv ? snowCv.height : 0)); snowG = snowCv.getContext('2d', { willReadFrequently: true }); }
+    const g = snowG;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    g.clearRect(0, 0, w, h);
+    g.setTransform(1, 0, 0, 1, -x0, -y0);
+    draw(g);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    const img = g.getImageData(0, 0, w, h), d = img.data;
+    const A = (x, y) => (y < 0 || y >= h ? 0 : d[(y * w + x) * 4 + 3]);
+    const ink = (x, y) => { const i = (y * w + x) * 4; return d[i] === INK[0] && d[i + 1] === INK[1] && d[i + 2] === INK[2]; };
+    const SN = rgb('white'), SH = rgb('foam2');
+    const marks = [], top = new Int32Array(w).fill(1e6);
+    for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) if (A(x, y) >= 200) { top[x] = y; break; }
+    for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) {
+      if (A(x, y) < 200 || A(x, y - 1) >= 128) continue;
+      const steep = y === top[x] ? Math.max(x > 0 ? Math.abs(top[x - 1] - y) : 0, x < w - 1 ? Math.abs(top[x + 1] - y) : 0) : 0;
+      if (steep > 3) continue;
+      let s0 = y;
+      while (s0 < y + 3 && A(x, s0) >= 200 && ink(x, s0)) s0++;
+      if (A(x, s0) < 200 || A(x, s0 + 1) < 200 || ink(x, s0)) continue;
+      const k = Math.min(steep >= 3 ? 1 : steep === 2 ? 2 : deep, deep - (C.h2(x0 + x, 7, 97) < 0.3 ? 1 : 0));
+      for (let j = 0; j < k; j++) { const yy = s0 + j; if (A(x, yy) < 200 || ink(x, yy)) break; marks.push(x, yy, j === k - 1 && k >= 3 ? 1 : 0); }
+    }
+    for (let m = 0; m < marks.length; m += 3) { const i = (marks[m + 1] * w + marks[m]) * 4, q = marks[m + 2] ? SH : SN; d[i] = q[0]; d[i + 1] = q[1]; d[i + 2] = q[2]; }
+    g.putImageData(img, 0, 0);
+    c.drawImage(snowCv, 0, 0, w, h, x0, y0, w, h);
+  }
+  // Winter: a leafy tree stands bare. Branches fan out from the trunk over where its crown would be
+  // (cx, cy, rx, ry), with twigs at the ends and a line of snow along the branches.
+  function bareCrown(c, x, base, cx, cy, rx, ry, seed, n, cols = ['wood2', 'wood4']) {
+    const h = (i, k) => C.h2(seed, i, k);
+    rect(c, 'ink', x - 1, cy + 1, 1, base - cy - 1); // the trunk runs up into the crown
+    rect(c, cols[0], x, cy, 1, base - cy);
+    const line = (ax, ay, bx, by, cl, snow) => {
+      const len = Math.max(Math.abs(bx - ax), Math.abs(by - ay)) || 1;
+      for (let i = 0; i <= len; i++) {
+        const px2 = Math.round(ax + (bx - ax) * i / len), py2 = Math.round(ay + (by - ay) * i / len);
+        px(c, cl, px2, py2);
+        if (snow && i > 1 && Math.abs(bx - ax) > Math.abs(by - ay) * 0.6 && C.h2(px2, py2, 98) < 0.6) px(c, 'white', px2, py2 - 1);
+      }
+    };
+    for (let i = 0; i < n; i++) {
+      const a = -Math.PI / 2 + (i / Math.max(1, n - 1) - 0.5) * Math.PI * 0.95 + (h(i, 1) - 0.5) * 0.35;
+      const sy = cy + ry * (0.15 + h(i, 2) * 0.45);
+      const ex = cx + Math.cos(a) * rx, ey = cy + Math.sin(a) * ry;
+      line(x, sy, ex, ey, cols[0], true);
+      line(x + (ex > x ? 1 : -1), sy, (x + ex) / 2 + (ex > x ? 1 : -1), (sy + ey) / 2, cols[0], false);
+      for (const s2 of [-1, 1]) { const b = a + s2 * (0.5 + h(i, 3 + s2) * 0.3), l = 3 + Math.floor(h(i, 5 + s2) * 3); line(ex, ey, ex + Math.cos(b) * l, ey + Math.sin(b) * l, cols[1], false); }
+      const mx = (x + ex) / 2, my = (sy + ey) / 2, b = a + (h(i, 7) < 0.5 ? -0.7 : 0.7);
+      line(mx, my, mx + Math.cos(b) * 4, my + Math.sin(b) * 4, cols[1], false);
+    }
+  }
   function drawTree(c, x, y, kind, seed, t) {
+    return drawTree0(c, x, y, kind, seed, t);
+  }
+  function drawTree0(c, x, y, kind, seed, t) {
     // x,y = trunk base
     const wide = kind === 'oak' || kind === 'willow' ? 9 : kind === 'poplar' || kind === 'birch' ? 4 : 6;
     c.globalAlpha = 0.25; rect(c, 'ink', x - wide, y - 1, wide * 2, 2); c.globalAlpha = 1;
     const sway = Math.round(Math.sin(t * 0.8 + seed) * 0.6);
+    if (SEASON === 'winter' && DECIDUOUS.has(kind)) { // bare in winter
+      const B = { round: [8, 14, 8, 7, 5], oak: [9, 18, 13, 9, 7], birch: [14, 19, 6, 8, 5], maple: [12, 16, 10, 6, 6], poplar: [6, 20, 4, 13, 5], willow: [10, 17, 10, 6, 6] }[kind];
+      const [trunk, up, rx, ry, n] = B;
+      if (kind === 'birch') { rect(c, 'ink', x - 2, y - 14, 4, 14); rect(c, 'white', x - 1, y - 14, 2, 14); for (let i = 2; i < 14; i += 4) px(c, 'ink', x - 1 + (i % 8 ? 1 : 0), y - i); }
+      else { const w2 = kind === 'oak' ? 3 : 2; rect(c, 'ink', x - w2, y - trunk, w2 * 2, trunk); rect(c, 'wood', x - w2 + 1, y - trunk, w2 * 2 - 2, trunk); rect(c, 'wood2', x + w2 - 2, y - trunk, 1, trunk); }
+      bareCrown(c, x, y - trunk, x + sway, y - up, rx, ry, seed, n + 2, kind === 'birch' ? ['stone2', 'wood2'] : ['wood4', 'wood2']);
+      if (kind === 'willow') for (let i = -8; i <= 8; i += 3) { const len = 6 + ((i * 7 + seed) % 4 + 4) % 4; for (let k = 0; k < len; k++) px(c, 'sand3', x + i + sway, y - 19 + Math.abs(i) / 3 + k); }
+      return;
+    }
     if (SEASON === 'autumn' && DECIDUOUS.has(kind)) { // leaves on the ground
       const lc = leafCols(kind, seed);
       for (let i = 0; i < 7; i++) px(c, lc[i % 2], x - wide - 2 + Math.floor(C.h2(seed, i, 41) * (wide * 2 + 4)), y - 1 + Math.floor(C.h2(i, seed, 42) * 4));
@@ -659,6 +745,12 @@
           rect(c, r < 2 ? 'pine2' : tall && r > 4 ? 'pine2' : 'pine', x - half + (r < 3 ? sway : 0), yy - r, half * 2, 1);
         }
         px(c, tall ? 'pine' : 'moss2', x - 2, yy - 3);
+        if (SEASON === 'winter') for (let r = 1; r < 7; r++) { // snow along the tier's upper slopes
+          const half = Math.max(0, w - Math.floor(r * w / 7)), sw2 = r < 3 ? sway : 0;
+          if (half < 1) continue;
+          rect(c, 'white', x - half + sw2, yy - r, Math.min(2, half), 1); rect(c, r % 2 ? 'white' : 'foam2', x + half - Math.min(2, half) + sw2, yy - r, Math.min(2, half), 1);
+          if (r === 6 || half <= 2) rect(c, 'white', x - half + sw2, yy - r, half * 2, 1);
+        }
       }
     } else if (kind === 'windswept') { // a sea pine, bent inland by the wind, its crown in flat clouds
       const lean = seed % 2 ? 1 : -1;
@@ -1313,6 +1405,37 @@
       for (let i = 0; i < 7; i++) rect(c, i % 2 ? 'stone' : 'stone2', cx - 14 + i * 4, cy + 7 + (i % 2), 3, 2);
       if ((l.stage || 0) >= 1) { rect(c, 'wood', cx + 2, cy - 10, 1, 14); rect(c, 'wood', cx + 6, cy - 10, 1, 14); for (let yy = cy - 8; yy < cy + 4; yy += 3) rect(c, 'wood3', cx + 2, yy, 5, 1); }
       if ((l.stage || 0) >= 2) { rect(c, 'lantern', cx - 2, cy - 1, 2, 2); glow(lights, cx - 1, cy, 10); }
+      // added 2026-11-30 (idea build, UgzODYmvkz7p1HRVs3Z4AaABAg): stages 4-6 turn the pit into the rats' sewers (Mist, the
+      // Rat Czar). 4 a brick tunnel mouth in the back wall with water trickling out, a grey rat on the front rim and one on
+      // top of the arch; 5 a round iron manhole cover in front with a third rat sitting on it; 6 the rat on the arch wears a
+      // gold crown and a wedge of cheese waits on the rim.
+      if ((l.stage || 0) >= 4) {
+        const st = l.stage, ax = cx - 7, yb = cy - 2;
+        const rat = (x, y, dir, move, crown, k) => { // a small grey rat, feet on row y, facing dir (1 = east)
+          x += Math.round(Math.sin(t * 1.5 + k * 2) * move);
+          const P = (dx, dy, col) => px(c, col, x + dx * dir, y + dy);
+          rect(c, 'ink', x - 3, y - 4, 7, 4); rect(c, 'stone2', x - 2, y - 3, 5, 2); rect(c, 'stone3', x - 1, y - 3, 3, 1);
+          P(4, -3, 'ink'); P(4, -2, 'stone2'); P(4, -1, 'ink'); P(5, -2, 'rose'); P(2, -3, 'ink'); P(2, -5, 'rose');
+          P(-4, -1, 'rose'); P(-5, -2, 'rose'); P(-6, -2, 'rose'); P(-2, 0, 'ink'); P(2, 0, 'ink');
+          if (crown) { P(1, -5, 'gold'); P(2, -5, 'ember'); P(3, -5, 'gold'); P(1, -6, 'gold'); P(3, -6, 'gold'); }
+        };
+        rect(c, 'ink', ax - 6, yb - 11, 13, 11); rect(c, 'ink', ax - 5, yb - 13, 11, 2); rect(c, 'ink', ax - 4, yb - 14, 9, 1); // the brick arch
+        rect(c, 'stone', ax - 5, yb - 11, 11, 11); rect(c, 'stone', ax - 4, yb - 13, 9, 2); rect(c, 'stone3', ax - 4, yb - 13, 3, 1);
+        for (const yy of [yb - 10, yb - 7, yb - 4]) rect(c, 'stone2', ax - 5, yy, 11, 1);
+        for (const [jx, jy] of [[-3, -12], [2, -12], [-4, -9], [4, -9], [-5, -6], [5, -6], [-4, -3], [4, -3]]) px(c, 'stone2', ax + jx, yb + jy);
+        rect(c, 'ink', ax - 3, yb - 7, 7, 7); rect(c, 'ink', ax - 2, yb - 8, 5, 1); rect(c, 'night', ax - 2, yb - 6, 5, 5); rect(c, 'night', ax - 1, yb - 7, 3, 1); // the tunnel mouth
+        rect(c, 'stone3', ax - 1, yb - 10, 3, 2); // keystone
+        const f = Math.floor(t * 4) % 3; // water running out and down into the pit
+        rect(c, 'sea2', ax - 2, yb - 2, 5, 2); rect(c, 'sea2', ax - 1, yb, 3, 3); px(c, 'sea3', ax - 1 + f, yb - 2); px(c, 'sea3', ax, yb + f);
+        px(c, 'foam', ax - 2, yb + 3); px(c, 'foam', ax + 2, yb + 3); px(c, f === 1 ? 'foam' : 'sea3', ax, yb + 3);
+        if (st >= 5) { // the manhole cover and a rat sitting on it
+          blob(c, 'stone2', cx + 12, cy + 11, 4, 2); rect(c, 'ink', cx + 9, cy + 11, 7, 1); rect(c, 'ink', cx + 12, cy + 9, 1, 5); px(c, 'stone3', cx + 10, cy + 10);
+          rat(cx + 12, cy + 9, -1, 0, false, 2);
+        }
+        if (st >= 6) { rect(c, 'ink', cx + 2, cy + 4, 5, 4); rect(c, 'gold', cx + 3, cy + 5, 3, 2); px(c, 'gold2', cx + 4, cy + 5); px(c, 'gold2', cx + 5, cy + 6); } // cheese
+        rat(cx - 5, cy + 8, 1, 1, false, 1);
+        rat(ax, yb - 15, -1, 0, st >= 6, 0);
+      }
     },
     clearing(c, x0, y0, l) { // the trees are gone (stumps are drawn where they stood); a log pile in the middle
       const cx = x0 + 8, by = y0 + 14;
@@ -1700,7 +1823,7 @@
       rect(c, 'ink', cx - 6, by - 22, 12, 22); rect(c, 'wood', cx - 5, by - 22, 10, 22); rect(c, 'wood2', cx + 1, by - 22, 4, 22); rect(c, 'wood4', cx - 2, by - 14, 2, 4);
       for (const [dx, k] of [[-9, -1], [9, 1]]) for (let i = 0; i < 8; i++) px(c, 'wood2', cx + k * 4 + Math.round(dx * i / 8), by - 20 - i);
       rect(c, 'ink', cx - 9, by - 2, 18, 2); rect(c, 'wood', cx - 8, by - 2, 4, 1); rect(c, 'wood', cx + 5, by - 2, 4, 1);
-      const WT = SEASON === 'autumn' ? ['ember2', 'lantern2', 'lantern', 'gold'] : ['pine', 'moss2', 'moss', 'grass'];
+      const WT = SEASON === 'autumn' ? ['ember2', 'lantern2', 'lantern', 'gold'] : SEASON === 'winter' ? ['pine', 'moss2', 'foam2', 'white'] : ['pine', 'moss2', 'moss', 'grass'];
       blob(c, WT[0], cx, by - 34, 20, 12); blob(c, WT[1], cx - 2, by - 37, 16, 9, null); blob(c, WT[2], cx - 5, by - 40, 9, 5, null);
       for (let i = 0; i < 10; i++) px(c, WT[3], cx - 14 + i * 3, by - 41 + (i % 3) * 3);
       const COLS = ['ember', 'gold', 'rose', 'sea3', 'white', 'plum', 'teal', 'cream'];
@@ -2798,7 +2921,7 @@
   // Website ground cache (renderWorld o.fast): the land never changes for a given world, so it is
   // drawn once into 32x32-tile pieces (with every home's paths and plots, not only the ones on
   // screen), plus a list of the water tiles in each piece, which are still drawn every frame.
-  const groundCaches = new WeakMap();
+  let groundCaches = new WeakMap();
   // Winding lanes (2026-11-10, user: roads were straight lines on a grid). Roads and footpaths stay on
   // the same tiles (walking and placement are unchanged) but each path tile is drawn as a narrower band
   // that wanders a little and changes width, joined to its neighbours, with a soft ragged edge; every
@@ -3153,10 +3276,17 @@
 
   // opts: { world, cam: {x, y, z}, t, tod, planks?, hide?: Set of villager ids, cat?: [x, y] }
   // Returns { actors: [{ id, name, crew, x, y, headY, sx, sy, sHead }], toScreen(x, y) }.
+  let cacheSeason;
   function renderWorld(ctx, o) {
     const W = ctx.canvas.width, H = ctx.canvas.height;
     const { world, cam, t } = o;
     SEASON = o.season || (world.story && world.story.season) || null;
+    const XMAS = (o.xmas !== undefined ? o.xmas : world.story && world.story.xmas) || null; // Christmas decorations (map.xmasFor)
+    LH.bld.setXmas(XMAS);
+    if (SEASON !== cacheSeason) { // the ground caches were drawn for another season
+      if (cacheSeason !== undefined) { for (const m of [tileCache, pixCache, laneCache, blendCache]) m.clear(); for (const k in RGB) delete RGB[k]; groundCaches = new WeakMap(); }
+      cacheSeason = SEASON;
+    }
     const tod = LH.TOD[o.tod || 'day'];
     const z = cam.z;
     const vw = W / z, vh = H / z;
@@ -3236,6 +3366,11 @@
     };
     // one land tile (not water) with its soft edges, drawn into g2 (whose origin is world pixel ox, oy)
     const landTile = (g2, gAt, tx, ty, ox, oy) => {
+      if (SEASON !== 'winter') return landTile0(g2, gAt, tx, ty, ox, oy);
+      REMAP = SNOW_GROUND;
+      try { return landTile0(g2, gAt, tx, ty, ox, oy); } finally { REMAP = null; }
+    };
+    const landTile0 = (g2, gAt, tx, ty, ox, oy) => {
       const g = gAt(tx, ty);
       if (g === 'sea' || g === 'shallow') return false;
       if (LANES.includes(g) || (GRASSY.includes(g) && g !== 'field' && doorSpurs(world).has(tx + ',' + ty))) {
@@ -3300,8 +3435,10 @@
     for (const v of homes) {
       const hy = (v.home.tileY + 2) * T - 1 + map.homeLayout(v.home).dy;
       const rvh = o.reveal && o.reveal.homes && o.reveal.homes.get(v.id); // a newcomer's home, built as they arrive (episode format 2)
-      if (rvh) add(hy, () => revealDraw(c, rvh, v.home.tileX * T - 6, (v.home.tileX + 3) * T, hy + 1, 112, t, () => LH.bld.drawHome(c, v, districts, t, lights)));
-      else add(hy, () => LH.bld.drawHome(c, v, districts, t, lights));
+      const hx0 = v.home.tileX * T - 48, hy0 = v.home.tileY * T - 96;
+      const dh = () => snowy(c, hx0, hy0, 144, 144, (g) => LH.bld.drawHome(g, v, districts, t, lights), 4);
+      if (rvh) add(hy, () => revealDraw(c, rvh, v.home.tileX * T - 6, (v.home.tileX + 3) * T, hy + 1, 112, t, dh));
+      else add(hy, dh);
     }
     // garden fences (map.UPGRADES 'fences', rebuilt 2026-11-10): not every home, about one in three (LH.bld.gardenHome, 2026-11-13), and
     // never across a path. A fenced home turns its side yard (right of the house) into a small flower or
@@ -3348,16 +3485,23 @@
         fencedYard.add(id);
       }
     }
-    for (const [hx, hy] of yards) if (!fencedYard.has(hx + ',' + hy)) add(hy * T + 22, () => LH.bld.drawYard(c, hx, hy, map.districtAt(hx + 1, hy + 1, districts), t));
-    if (openDistricts.includes('market') && bx0 < 5 * T + 40 && bx0 + bw > -3 * T - 40 && by0 < 16 * T + 20 && by0 + bh > 11 * T) LH.bld.marketSquare(add, c, t, lights);
-    for (const [tx, ty] of commons) add(ty * T + 26, () => LH.bld.drawCommon(c, tx, ty, map.districtAt(tx + 1, ty + 1, districts), t, lights));
+    for (const [hx, hy] of yards) if (!fencedYard.has(hx + ',' + hy)) add(hy * T + 22, () => snowy(c, hx * T - 32, hy * T - 40, 128, 96, (g) => LH.bld.drawYard(g, hx, hy, map.districtAt(hx + 1, hy + 1, districts), t), 2));
+    if (openDistricts.includes('market') && bx0 < 5 * T + 40 && bx0 + bw > -3 * T - 40 && by0 < 16 * T + 20 && by0 + bh > 11 * T) {
+      if (SEASON !== 'winter') LH.bld.marketSquare(add, c, t, lights);
+      else { // winter: each stall drawn through snowy; the stalls draw on whatever cx points at
+        let cur = c;
+        const cx = new Proxy({}, { get: (_, k) => { const v = cur[k]; return typeof v === 'function' ? v.bind(cur) : v; }, set: (_, k, v) => { cur[k] = v; return true; } });
+        LH.bld.marketSquare((y, fn) => add(y, () => snowy(c, -6 * T, y - 56, 14 * T, 60, (g) => { cur = g; try { fn(); } finally { cur = c; } }, 3)), cx, t, lights);
+      }
+    }
+    for (const [tx, ty] of commons) add(ty * T + 26, () => snowy(c, tx * T - 24, ty * T - 48, 96, 96, (g) => LH.bld.drawCommon(g, tx, ty, map.districtAt(tx + 1, ty + 1, districts), t, lights), 4));
     for (const b of world.buildings || []) {
       const bx = b.tileX * T, by = b.tileY * T;
       if (bx < bx0 - 200 || bx > bx0 + bw + 200 || by < by0 - 120 || by > by0 + bh + 120) continue;
       if (b.type === 'lighthouse') add(by + 2 * T, () => drawLighthouse(c, bx + T, by + 2 * T, t, lights));
       else if (b.type === 'house') {
         const lay = { dx: 0, dy: 0, door: b.door || 0, seed: C.hashStr(b.id || b.type) };
-        add(by + 2 * T - 1, () => LH.bld.drawBuilding(c, bx, by, LH.bld.spec(b.style || 'hut', b.kind || 'house', lay), t, lights, lay));
+        add(by + 2 * T - 1, () => snowy(c, bx - 32, by - 64, 128, 112, (g) => LH.bld.drawBuilding(g, bx, by, LH.bld.spec(b.style || 'hut', b.kind || 'house', lay), t, lights, lay), 4));
       }
     }
     const ship = world.ship || { planks: 0 };
@@ -3370,7 +3514,8 @@
       if (x < bx0 - 120 || x > bx0 + bw + 120 || y < by0 - 120 || y > by0 + bh + 140) continue;
       const rvp = o.reveal && o.reveal.props && o.reveal.props.get(p);
       if (rvp) add(y, () => revealDraw(c, rvp, x - 12, x + 12, y, 36, t, () => fn(c, x, y, p, t, lights, world)));
-      else add(p.type === 'dock' ? y - (p.len || 4) * T : y, () => fn(c, x, y, p, t, lights, world));
+      else if (p.type === 'dock' || map.WATER_PROPS.includes(p.type)) add(p.type === 'dock' ? y - (p.len || 4) * T : y, () => fn(c, x, y, p, t, lights, world));
+      else add(y, () => snowy(c, x - 56, y - 88, 112, 96, (g) => fn(g, x, y, p, t, lights, world), 3));
     }
     // village upgrades (map.UPGRADES): street lamps and planters along the main roads, but only as far
     // as people live (so they spread as the village grows) (the garden fences are laid out above)
@@ -3386,7 +3531,7 @@
         const spots = [];
         for (let x = Math.max(-42, hx0 - 2); x <= Math.min(34, hx1 + 2); x++) if (((x % 5) + 5) % 5 === 3 && x !== 2 && !doorAt(x, 6) && has('lamps', x, 5)) spots.push([x * T + 8, 6 * T, x]);
         for (let y = 8; y <= Math.min(40, hy1 + 2); y += 4) if (has('lamps', 2, y)) spots.push([y % 8 ? 3 * T + 1 : 2 * T - 1, y * T + 10]);
-        for (const [x, y] of spots) if (inView(x, y)) add(y, () => PROPS.lamppost(c, x, y, {}, t, lights));
+        for (const [x, y] of spots) if (inView(x, y)) add(y, () => snowy(c, x - 8, y - 32, 16, 34, (g) => { PROPS.lamppost(g, x, y, {}, t, lights); if (XMAS) { for (let i = 0; i < 14; i += 2) px(g, i % 4 ? 'moss' : 'pine', x + (i % 4 ? 1 : -1), y - 3 - i); px(g, 'ember', x - 1, y - 18); px(g, 'ember', x + 1, y - 18); px(g, 'ember2', x, y - 17); px(g, 'ember', x - 1, y - 16); px(g, 'ember', x + 1, y - 16); } }, 2));
       }
       if (up.has('planters')) {
         for (let y = 10; y <= Math.min(40, hy1 + 2); y += 4) {
@@ -3398,17 +3543,18 @@
       }
       for (const pen of pens) {
         const district = map.districtAt(pen.hx + 1, pen.hy + 1, districts);
-        add(pen.yb, () => LH.bld.drawGarden(c, pen, district, t, 'back'));
-        add(pen.yf, () => LH.bld.drawGarden(c, pen, district, t, 'front'));
+        const gb = [pen.x0 - 12, pen.yb - 32, pen.x1 - pen.x0 + 24, pen.yf - pen.yb + 48];
+        add(pen.yb, () => snowy(c, ...gb, (g) => LH.bld.drawGarden(g, pen, district, t, 'back'), 2));
+        add(pen.yf, () => snowy(c, ...gb, (g) => LH.bld.drawGarden(g, pen, district, t, 'front'), 2));
       }
     }
     // the followers' camp on the beach: one tent per follower (see map.camp)
     const followers = o.followers != null ? o.followers : (world.story && world.story.followers) || 0;
-    const tentLit = !!(world.story && world.story.tentLights);
+    const tentLit = !!(world.story && world.story.tentLights) || !!XMAS; // Christmas: lanterns at the tents
     for (const [cx, cy, k] of map.camp(map.tentsFor(world, followers))) {
       const x = cx * T, y = cy * T;
       if (x < bx0 - 40 || x > bx0 + bw + 40 || y < by0 - 40 || y > by0 + bh + 40) continue;
-      add(y, () => drawTent(c, x, y, k, t, lights, tentLit));
+      add(y, () => snowy(c, x - 16, y - 24, 32, 28, (g) => drawTent(g, x, y, k, t, lights, tentLit), 2));
     }
     // trees (zoomed far out on the website they come from the cached pieces instead: drawn once, no sway)
     const treesCached = o.fast && z <= 2;
@@ -3431,8 +3577,9 @@
       const lx = l.tileX * T, ly = (l.tileY + Math.max(1, s.h)) * T;
       if (lx < bx0 - 80 || lx > bx0 + bw + 40 || ly < by0 - 40 || ly > by0 + bh + 80) continue;
       const rvl = o.reveal && o.reveal.landmarks && o.reveal.landmarks[l.id];
-      if (rvl) add(ly - 1, () => revealDraw(c, rvl, lx, lx + Math.max(1, s.w) * T, ly, 104, t, (stage) => drawLandmark(c, stage == null ? l : { ...l, stage }, t, lights)));
-      else add(ly - 1, () => drawLandmark(c, l, t, lights));
+      const sl = (stage) => snowy(c, lx - 48, ly - 160, Math.max(1, s.w) * T + 96, 176, (g) => drawLandmark(g, stage == null ? l : { ...l, stage }, t, lights), 4);
+      if (rvl) add(ly - 1, () => revealDraw(c, rvl, lx, lx + Math.max(1, s.w) * T, ly, 104, t, sl));
+      else add(ly - 1, () => sl());
     }
     const actors = [];
     const hide = o.hide || new Set();
@@ -3497,6 +3644,17 @@
       }
     }
 
+    // winter: snow falling (story.snowfall), slow, drifting a little, two sizes
+    if (SEASON === 'winter' && (o.snowfall != null ? o.snowfall : world.story && world.story.snowfall) && !o.fast) {
+      const n = Math.round((bw * bh) / 900);
+      for (let i = 0; i < n; i++) {
+        const sp = 10 + C.h2(i, 3, 91) * 12, big = C.h2(i, 4, 95) < 0.25;
+        const lx = bx0 + ((((C.h2(i, 1, 93) * bw + Math.sin(t * 0.9 + i) * 4 + t * 3) % bw) + bw) % bw);
+        const ly = by0 + ((((C.h2(i, 2, 94) * bh + t * sp) % bh) + bh) % bh);
+        if (big) { rect(c, 'white', lx, ly, 2, 2); } else px(c, i % 4 ? 'white' : 'foam2', lx, ly);
+      }
+    }
+
     // fog wall
     c.setTransform(1, 0, 0, 1, 0, 0);
     drawFog(c, bx0, by0, bw, bh, t, o.fast);
@@ -3515,10 +3673,12 @@
           if (C.h2(l.seed, 5) > 0.85 && o.tod !== 'night') continue; // a few homes still dark at dusk
           rect(c, 'lantern', l.win[0], l.win[1], l.win[2], l.win[3]);
           rect(c, 'lanternhi', l.win[0] + 1, l.win[1] + 1, l.win[2] - 2, l.win[3] - 2);
-        }
+        } else if (l.kind === 'bulb') px(c, l.col, l.px, l.py); // Christmas bulbs keep their colour in the dark
+
       }
       c.globalCompositeOperation = 'lighter';
       for (const l of lights) {
+        if (!l.r) continue;
         const flick = 0.85 + 0.15 * Math.sin(t * 9 + l.x * 0.7) * Math.sin(t * 5.3 + l.y);
         const g = c.createRadialGradient(l.x, l.y, 0, l.x, l.y, l.r);
         const a = 0.42 * tod.lights * flick;

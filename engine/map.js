@@ -801,13 +801,35 @@
   }
 
   // Seasons (2026-11-11): by the episode's real date (meteorological: winter Dec-Feb, spring Mar-May,
-  // summer Jun-Aug, autumn Sep-Nov). Only autumn has a look so far; the others come later (reminders).
-  const SEASON_LOOKS = ['autumn'];
+  // summer Jun-Aug, autumn Sep-Nov). Autumn and winter (2026-11-29) have a look; spring and summer come later (reminders).
+  const SEASON_LOOKS = ['autumn', 'winter'];
   function seasonFor(date) {
     const m = +String(date || '').slice(5, 7);
     if (!m) return null;
     const s = m === 12 || m <= 2 ? 'winter' : m <= 5 ? 'spring' : m <= 8 ? 'summer' : 'autumn';
     return SEASON_LOOKS.includes(s) ? s : null;
+  }
+
+  // Winter (2026-11-29): snow falls on some days and others are clear and frosty, fixed per date: the first
+  // day of winter (the first snow) and Christmas Day always snow, other days about two in five.
+  function snowfallFor(date) {
+    const d = String(date || '').slice(0, 10);
+    if (seasonFor(d) !== 'winter') return false;
+    if (d.slice(5) === '12-01' || d.slice(5) === '12-25') return true;
+    let h = 2166136261;
+    for (const ch of d) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+    return ((h >>> 0) % 100) < 40;
+  }
+
+  // Christmas (2026-11-29): from 1 December to 6 January, by the episode's real date. lights = the share of
+  // homes with lights along the roof, growing like an advent calendar (1/24 on 1 Dec, all on 24 Dec);
+  // tree = the market Christmas tree's stage (1 the fir is put up, 2 a garland, 3 baubles, 4 lights, a star
+  // and presents: from 1, 7, 13 and 19 Dec). day = the day of December (32-37 for 1-6 January).
+  function xmasFor(date) {
+    const d = String(date || '').slice(0, 10), m = +d.slice(5, 7), dd = +d.slice(8, 10);
+    if (!(m === 12 || (m === 1 && dd <= 6)) || !dd) return null;
+    const day = m === 12 ? dd : 31 + dd;
+    return { day, lights: Math.min(1, Math.round(day / 24 * 1000) / 1000), tree: day <= 6 ? 1 : day <= 12 ? 2 : day <= 18 ? 3 : 4 };
   }
 
   // Boats and buoys float (2026-11-11: Slaxx's rowboat had been put on the grass). A free water spot
@@ -832,5 +854,5 @@
     return null;
   }
 
-  LH.map = { SOLITARY_RING, SOLITARY_PLACES, solitaryRing, solitaryTiles, sitesNear, WATER_PROPS, waterSpot, seasonFor, SEASON_LOOKS, commonFree, homePaths, frontPathOK, biomeAt, linksRight, T, FOG_Y, PLOT, DISTRICTS, RESERVED, coastY, isLand, districtAt, ground, slots, isSlot, isPlot, isCommon, isRoad, HOME_KINDS, PATRON_HOME_KINDS, PLAIN_MODELS, HOME_PAINTS, plainLook, homeLayout, footprint, unlocked, placeAll, homeSpot, SHIP_STAGES, SHIP_GOAL, shipStage, planksFor, SHARE_PLANKS, FOUNDER_LIMIT, isFounder, foundersLeft, raceCounts, check, PROP_TYPES, PLACES, inPlot, freeSpot, camp, tentsFor, CAMP_MAX, LANDMARKS, LANDMARK_TYPES, LANDMARK_PLACES, landmarkSpot, landmarkTiles, clearingRadius, frontier, LANDMARK_MAX_STAGE: 6, fieldAt, fieldKind, UPGRADES, upgrades, nextUpgrade, upgradeReach, upgradeCovers, UPGRADE_CENTRE, WORKS, WORK_TYPES, workOf, workSpot, route };
+  LH.map = { SOLITARY_RING, SOLITARY_PLACES, solitaryRing, solitaryTiles, sitesNear, WATER_PROPS, waterSpot, seasonFor, snowfallFor, xmasFor, SEASON_LOOKS, commonFree, homePaths, frontPathOK, biomeAt, linksRight, T, FOG_Y, PLOT, DISTRICTS, RESERVED, coastY, isLand, districtAt, ground, slots, isSlot, isPlot, isCommon, isRoad, HOME_KINDS, PATRON_HOME_KINDS, PLAIN_MODELS, HOME_PAINTS, plainLook, homeLayout, footprint, unlocked, placeAll, homeSpot, SHIP_STAGES, SHIP_GOAL, shipStage, planksFor, SHARE_PLANKS, FOUNDER_LIMIT, isFounder, foundersLeft, raceCounts, check, PROP_TYPES, PLACES, inPlot, freeSpot, camp, tentsFor, CAMP_MAX, LANDMARKS, LANDMARK_TYPES, LANDMARK_PLACES, landmarkSpot, landmarkTiles, clearingRadius, frontier, LANDMARK_MAX_STAGE: 6, fieldAt, fieldKind, UPGRADES, upgrades, nextUpgrade, upgradeReach, upgradeCovers, UPGRADE_CENTRE, WORKS, WORK_TYPES, workOf, workSpot, route };
 })();

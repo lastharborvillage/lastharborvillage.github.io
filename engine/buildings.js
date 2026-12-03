@@ -753,6 +753,85 @@
   }
   SHAPES.fortress = [drawFortress, 9]; // the founder plaque sits on the wall right of the gate
   TRADE.fortress = { shape: 'fortress' };
+  // ---- added 2026-12-03 (idea build, a viewer's idea: Tobby brews potions in a potion-shaped house) ----
+  // A potion-bottle home: a big round glass flask on a flat base, the lower part full of glowing purple potion
+  // (the wall colour when painted) with bubbles rising, a narrow neck with a lip, a cork on top with magic
+  // sparkles, a twine band with a little tag on the neck, an arched door and two round windows in the belly,
+  // and a small cauldron bubbling green on a fire beside it. Home stage 1+ (P.lantern): a lantern by the door;
+  // stage 4 (P.bunting): a gold band and tag and a gold star on the cork.
+  function drawPotionHouse(c, cx, by, P, t, Lights) {
+    c.globalAlpha = 0.25; rect(c, 'ink', cx - 17, by, 46, 2); c.globalAlpha = 1;
+    const sd = (P.seed % 97) / 97;
+    const liq = P.paint ? [P.wallCol, PAINT_SHADE[P.wallCol] || 'stone2', 'foam2'] : ['plum', 'plum2', 'rose'];
+    const R = 16, oy = by - 13, surf = by - 21;
+    // the cork, then the neck's lip over its foot
+    rect(c, 'ink', cx - 5, by - 48, 11, 7); rect(c, 'wood3', cx - 4, by - 47, 9, 5); rect(c, 'wood', cx + 2, by - 47, 2, 5);
+    px(c, 'wood', cx - 2, by - 45); px(c, 'wood', cx + 1, by - 46);
+    rect(c, 'ink', cx - 8, by - 42, 17, 4); rect(c, 'foam2', cx - 7, by - 41, 15, 2); rect(c, 'sea3', cx + 5, by - 41, 2, 2);
+    // the round flask
+    for (let yy = oy - R - 1; yy < by; yy++) {
+      const dy = yy - oy;
+      const ho = Math.round(Math.sqrt(Math.max(0, (R + 1) * (R + 1) - dy * dy)));
+      rect(c, 'ink', cx - ho, yy, ho * 2 + 1, 1);
+      if (Math.abs(dy) > R) continue;
+      const hw = Math.round(Math.sqrt(R * R - dy * dy));
+      if (yy < surf) {
+        rect(c, 'foam', cx - hw, yy, hw * 2 + 1, 1); px(c, 'sea3', cx + hw, yy);
+      } else {
+        rect(c, yy === surf ? liq[2] : liq[0], cx - hw, yy, hw * 2 + 1, 1);
+        if (yy > surf) rect(c, liq[1], cx + hw - 2, yy, 3, 1);
+      }
+    }
+    for (let yy = by - 27; yy <= by - 23; yy++) { const hw = Math.round(Math.sqrt(R * R - (yy - oy) ** 2)); px(c, 'foam2', cx - hw + 2, yy); } // glass shine
+    for (let yy = by - 12; yy <= by - 8; yy++) px(c, 'white', cx - 14, yy); // shine on the potion
+    // the neck (open into the flask), its shine, and a twine band with a tag
+    rect(c, 'ink', cx - 6, by - 38, 1, 10); rect(c, 'ink', cx + 6, by - 38, 1, 10);
+    rect(c, 'foam', cx - 5, by - 38, 11, 11); rect(c, 'sea3', cx + 5, by - 38, 1, 10);
+    rect(c, 'foam2', cx - 3, by - 37, 1, 6);
+    const band = P.bunting ? ['gold', 'gold2'] : ['wood3', 'cream'];
+    rect(c, band[0], cx - 5, by - 35, 11, 1);
+    rect(c, 'ink', cx + 7, by - 35, 5, 5); rect(c, band[1], cx + 8, by - 34, 3, 3); px(c, P.bunting ? 'ember' : 'plum', cx + 9, by - 33);
+    // bubbles rising in the potion
+    for (let i = 0; i < 4; i++) {
+      const p = (t * 0.4 + i * 0.27 + sd) % 1, bx = [cx - 9, cx - 2, cx + 5, cx + 11][i];
+      px(c, P.paint ? 'foam2' : 'rose', bx + Math.round(Math.sin(t * 3 + i * 2)), Math.round(by - 3 - p * 16));
+    }
+    // two round windows in the belly
+    for (const wx of [cx - 13, cx + 8]) {
+      const wy = by - 19;
+      rect(c, 'ink', wx, wy - 1, 5, 7); rect(c, 'ink', wx - 1, wy, 7, 5); rect(c, 'night', wx, wy, 5, 5);
+      for (const [kx, ky] of [[0, 0], [4, 0], [0, 4], [4, 4]]) px(c, 'ink', wx + kx, wy + ky);
+      px(c, 'foam', wx + 1, wy + 1); px(c, 'foam', wx + 2, wy + 1);
+      if (Lights) Lights.push({ x: wx + 2.5, y: wy + 2.5, r: 9, kind: 'window', win: [wx, wy, 5, 5], seed: P.seed + wx - cx });
+    }
+    if (Lights) Lights.push({ x: cx, y: by - 14, r: 12, kind: 'lamp' }); // the potion glows at night
+    centreDoor(c, cx, by, P);
+    if (P.lantern) { // a lantern on a hook by the door
+      px(c, 'wood2', cx - 7, by - 12);
+      rect(c, 'ink', cx - 8, by - 11, 3, 4); px(c, 'lantern', cx - 7, by - 10); px(c, 'lanternhi', cx - 7, by - 9);
+      if (Lights) Lights.push({ x: cx - 6.5, y: by - 9.5, r: 12, kind: 'lamp' });
+    }
+    // magic sparkles rising from the cork (a gold star on it at stage 4)
+    if (P.bunting) for (const [dx, dy] of [[0, -51], [-1, -50], [0, -50], [1, -50], [0, -49]]) px(c, dy === -50 && dx === 0 ? 'lanternhi' : 'gold', cx + dx, by + dy);
+    for (let i = 0; i < 4; i++) {
+      const p = (t * 0.5 + i / 4 + sd) % 1;
+      if (p > 0.85) continue;
+      const sx = Math.round(cx + (i - 1.5) * 3 + Math.sin(t * 2 + i * 1.7) * 2), sy = Math.round(by - 55 - p * 12);
+      px(c, ['rose', 'gold', 'foam2', 'lanternhi'][i], sx, sy);
+    }
+    // a small cauldron bubbling green on a fire
+    rect(c, 'ink', cx + 17, by - 8, 9, 1);
+    rect(c, 'ink', cx + 15, by - 7, 13, 3); rect(c, 'grass', cx + 16, by - 7, 11, 1); rect(c, 'stone', cx + 16, by - 6, 11, 1);
+    rect(c, 'ink', cx + 16, by - 5, 11, 6); rect(c, 'stone2', cx + 17, by - 4, 9, 4); px(c, 'stone', cx + 18, by - 3);
+    rect(c, 'ink', cx + 17, by + 1, 9, 1); px(c, 'ink', cx + 17, by + 2); px(c, 'ink', cx + 25, by + 2);
+    for (let i = 0; i < 3; i++) if ((t * 3 + i * 1.3 + sd * 3) % 3 < 1) px(c, i === 1 ? 'foam2' : 'grass', cx + 18 + i * 3, by - 9);
+    const f = Math.floor(t * 6) % 2;
+    rect(c, 'lantern', cx + 19, by + 2, 5, 1); px(c, f ? 'lanternhi' : 'ember', cx + 20 + f, by + 2);
+    if (Lights) Lights.push({ x: cx + 21.5, y: by + 2, r: 9, kind: 'lamp' });
+    smoke(c, cx + 20, by - 12, t, false, P.seed % 89);
+  }
+  SHAPES.potion = [drawPotionHouse, 6]; // the founder plaque sits on the belly right of the door
+  TRADE.potionhouse = { shape: 'potion' };
 
   // Everything about how a home looks: district style, kind, layout, stage, floors, founder, paint.
   function homeSpec(v, districts, lay = LH.map.homeLayout(v.home)) {

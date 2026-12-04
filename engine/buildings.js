@@ -832,6 +832,27 @@
   }
   SHAPES.potion = [drawPotionHouse, 6]; // the founder plaque sits on the belly right of the door
   TRADE.potionhouse = { shape: 'potion' };
+  // ---- added 2026-12-04 (idea build, a viewer's idea: a mint to make the village's own coins) ----
+  // A mint: a stone building under a navy hip roof with gold shutters, a big chimney with dark smoke (the
+  // melting furnace), a lantern by an arched door, a hanging sign with a gold coin stamped with a crown, and
+  // a coin press in front: two posts and a beam, a screw with a turning bar that brings the die down on a
+  // gold blank (it flashes when struck) and a little stack of new coins at its foot.
+  ICONS.mintcoin = ['..UUU..', '.UWUUU.', 'UuUuUuU', 'UuuuuuU', '.UUUUU.', '..UUU..'];
+  PROP.coinpress = function (c, x, y, t, s) {
+    const down = Math.floor(t * 2 + s) % 3 === 0, ry = down ? y - 9 : y - 11, a = 2 + Math.round(Math.abs(Math.cos(t * 1.5 + s)) * 3);
+    rect(c, 'ink', x - 5, y - 4, 10, 4); rect(c, 'stone2', x - 4, y - 3, 8, 3); rect(c, 'stone3', x - 4, y - 3, 8, 1); // the base
+    rect(c, 'ink', x - 5, y - 15, 3, 12); rect(c, 'wood2', x - 4, y - 14, 1, 10); // the posts
+    rect(c, 'ink', x + 2, y - 15, 3, 12); rect(c, 'wood2', x + 3, y - 14, 1, 10);
+    rect(c, 'ink', x - 2, y - 6, 4, 2); rect(c, down ? 'lanternhi' : 'gold', x - 1, y - 6, 2, 1); // the gold blank
+    rect(c, 'ink', x - 2, y - 15, 3, ry - y + 15); rect(c, 'stone', x - 1, y - 14, 1, ry - y + 14); px(c, 'stone3', x - 1, y - 13); // the screw
+    rect(c, 'ink', x - 2, ry, 4, 3); rect(c, 'stone2', x - 1, ry + 1, 2, 1); // the die
+    rect(c, 'ink', x - 6, y - 17, 12, 3); rect(c, 'wood', x - 5, y - 16, 10, 1); // the beam
+    rect(c, 'ink', x - 2, y - 20, 3, 4); rect(c, 'stone', x - 1, y - 19, 1, 2);
+    rect(c, 'ink', x - 2 - a, y - 22, 2 * a + 3, 3); rect(c, 'stone2', x - 1 - a, y - 21, 2 * a + 1, 1); px(c, 'wood3', x - 1 - a, y - 21); px(c, 'wood3', x - 1 + a, y - 21); // the turning bar
+    // a stack of new coins on the base, beside the press
+    rect(c, 'ink', x - 1, y - 3, 3, 3); px(c, 'gold', x, y - 3); px(c, 'gold2', x, y - 2); px(c, 'gold', x + 1, y - 2);
+  };
+  TRADE.coinmint = { w: 32, wall: 'bricks', wallCol: 'stone3', roof: 'hip', roofCol: 'navy', sign: 'mintcoin', chimney: 'big', smoke: 'dark', doorType: 'arch', shutters: 'yellow', lantern: true, prop: 'coinpress', annex: 0 };
 
   // Everything about how a home looks: district style, kind, layout, stage, floors, founder, paint.
   function homeSpec(v, districts, lay = LH.map.homeLayout(v.home)) {

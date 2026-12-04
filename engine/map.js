@@ -149,6 +149,7 @@
   HOME_KINDS.push('bunker'); // added 2026-11-19 (idea build): a grassy bunker home with a concrete front
   HOME_KINDS.push('fortress'); // added 2026-11-28 (idea build): a castle home anyone can have (keep, gate, two towers)
   HOME_KINDS.push('potionhouse'); // added 2026-12-03 (idea build): a potion-bottle home with a cork and a cauldron (Tobby)
+  HOME_KINDS.push('coinmint'); // added 2026-12-04 (idea build): a mint that makes the village's own coins (coin sign, coin press)
   const PATRON_HOME_KINDS = ['manor', 'castle'];
   // Plain homes (2026-11-16, user: the plain houses repeat; colour alone makes them feel different).
   // A new home whose kind is 'house' (or none) gets a model that fits its district and a paint (wall,

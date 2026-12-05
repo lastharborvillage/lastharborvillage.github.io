@@ -484,6 +484,15 @@
       '....kGjGGjgk....',
       '....kggggggk....',
     ] },
+    // added 2026-12-05 (expansion run, the village health check): a nurse's white cap with a red cross
+    nursecap: { y: 0, rows: [
+      '......kkkk......',
+      '.....kWWWWk.....',
+      '....kWWWRWWk....',
+      '....kWWRRRWk....',
+      '....kWWWRWWk....',
+      '....kkkkkkkk....',
+    ] },
   };
 
   // Accessories: layer 'face' is drawn after hair, 'neck' before the beard.
@@ -594,6 +603,13 @@
       'kAUUAk..........',
       '.kAAk...........',
       '..kk............',
+    ] },
+    // added 2026-12-05 (expansion run, the village health check): a doctor's stethoscope round the neck
+    stethoscope: { y: 11, layer: 'neck', rows: [
+      '.....j....j.....',
+      '.....j....j.....',
+      '......j...j.....',
+      '.......jjGG.....',
     ] },
   };
 
@@ -842,6 +858,17 @@
     chessboard: { rate: 0.6, bob: false, frames: [
       { ax: 2, ay: 1, rows: ['.U....', 'kkkkkk', 'kWDWDk', 'kDWDWk', 'kkkkkk'] },
       { ax: 2, ay: 1, rows: ['....U.', 'kkkkkk', 'kWDWDk', 'kDWDWk', 'kkkkkk'] },
+    ] },
+    // added 2026-12-05 (expansion run, the commerce guild's tax collector and trade-post merchants): a gold balance
+    // scale held by its post, the beam tipping as coins are weighed
+    scales: { rate: 0.8, bob: false, frames: [
+      { ax: 4, ay: 6, rows: ['....k....', 'UUUUUUUUU', 'k...U...k', 'k...U...k', 'UUu.U.uUU', '....U....', '...kUk...'] },
+      { ax: 4, ay: 6, rows: ['....k....', 'UUUUUUUUU', 'k...U...k', 'k...U...k', 'k...U.uUU', 'UUu.U....', '...kUk...'] },
+    ] },
+    // added 2026-12-05 (expansion run, the village health check): a clipboard with a list, a green tick going down it
+    clipboard: { rate: 1.5, bob: false, frames: [
+      { ax: 1, ay: 3, rows: ['.jj.', 'wWWw', 'wMWw', 'wWWw', 'wwww'] },
+      { ax: 1, ay: 3, rows: ['.jj.', 'wWWw', 'wWWw', 'wWMw', 'wwww'] },
     ] },
   };
 

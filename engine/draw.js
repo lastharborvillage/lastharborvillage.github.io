@@ -1209,6 +1209,47 @@
       px(c, 'ink', x + 4, y - 13); px(c, 'stone2', x + 4, y - 12);
     }
   };
+  // ---- added 2026-12-05 (idea build) ----
+  // A wooden dock built at the shore: a rowboat with o.dock: true (in the water, not onLand) is moored beside
+  // a plank walkway on posts that runs from the beach out to a wider landing, with a bollard and the mooring
+  // rope, a coiled rope, a crate and a lantern post at the far corner (lit at night). The walkway goes to the
+  // side where the water reaches furthest in. Rowboats without o.dock are drawn exactly as before.
+  const rowboatPlain = PROPS.rowboat;
+  PROPS.rowboat = function (c, x, y, o, t, L, world) {
+    if (!o || !o.dock || map.isLand(Math.floor(x / T), Math.floor(y / T))) return rowboatPlain(c, x, y, o, t, L, world);
+    const X = Math.round(x), Y = Math.round(y);
+    const s = map.coastY(Math.floor((X + 16) / T)) >= map.coastY(Math.floor((X - 16) / T)) ? 1 : -1;
+    const WL = s > 0 ? X + 12 : X - 20, HL = s > 0 ? X + 8 : X - 28; // walkway (9 wide) and landing (21 wide) left edges
+    const yS = Math.max(map.coastY(Math.floor((WL + 4) / T)) * T + 5, Y + 4); // the walkway's foot, on the sand
+    const wet = (qx, qy) => !map.isLand(Math.floor(qx / T), Math.floor(qy / T));
+    const deck = (x0, y0, w, h) => { // planks across, dark gaps between them (like the founding piers)
+      rect(c, 'ink', x0 - 1, y0 - 1, w + 2, h + 2);
+      for (let k = 0; k < h - 1; k += 3) { rect(c, 'wood3', x0, y0 + k, w, 2); px(c, 'wood', x0 + 1 + ((k * 7) % (w - 2)), y0 + k); }
+    };
+    const post = (qx, qy, h) => {
+      rect(c, 'ink', qx, qy, 3, h); rect(c, 'wood2', qx + 1, qy, 1, h - 1);
+      if (wet(qx + 1, qy + h)) { px(c, 'foam', qx - 1, qy + h); px(c, (Math.floor(t * 3) + qx) % 2 ? 'foam' : 'foam2', qx + 3, qy + h); }
+    };
+    // the walkway on its posts, from the landing down to the beach
+    for (let yy = Y - 10; yy < yS - 4; yy += 10) { post(WL - 3, yy, 5); post(WL + 9, yy, 5); }
+    deck(WL, Y - 14, 9, yS - (Y - 14));
+    // the landing: legs into the water, a dark front face, the plank top
+    post(s > 0 ? HL + 14 : HL + 4, Y - 12, 6); post(s > 0 ? HL + 18 : HL, Y - 12, 6); // (beside the walkway, never on it)
+    rect(c, 'ink', HL - 1, Y - 13, 23, 3); rect(c, 'wood4', HL, Y - 12, 21, 1);
+    deck(HL, Y - 22, 21, 9);
+    // on the landing: a bollard by the boat, a coiled rope, a crate, a lantern post at the far corner
+    const BX = s > 0 ? HL + 2 : HL + 17, LX = s > 0 ? HL + 16 : HL, KX = s > 0 ? HL + 11 : HL + 5, RX = s > 0 ? HL + 7 : HL + 11;
+    rect(c, 'ink', BX, Y - 19, 2, 4); px(c, 'stone3', BX, Y - 19);
+    rect(c, 'sand2', RX, Y - 20, 3, 1); rect(c, 'sand2', RX, Y - 17, 3, 1); rect(c, 'sand2', RX - 1, Y - 19, 1, 2); rect(c, 'sand2', RX + 3, Y - 19, 1, 2); px(c, 'wood2', RX + 1, Y - 18);
+    rect(c, 'ink', KX, Y - 21, 5, 5); rect(c, 'wood', KX + 1, Y - 20, 3, 3); px(c, 'wood3', KX + 1, Y - 20);
+    rect(c, 'ink', LX + 1, Y - 32, 3, 16); rect(c, 'wood2', LX + 2, Y - 31, 1, 14);
+    rect(c, 'ink', LX, Y - 36, 5, 5); rect(c, 'lantern', LX + 1, Y - 35, 3, 3); px(c, 'lanternhi', LX + 2, Y - 34);
+    if (L) L.push({ x: LX + 2.5, y: Y - 34, r: 12, kind: 'lamp' });
+    // the boat alongside, and its rope up to the bollard
+    rowboatPlain(c, x, y, o, t, L, world);
+    const b = Math.round(Math.sin(t * 1.6 + x) * 1), r0 = s > 0 ? X + 8 : X - 9;
+    for (let i = 0; i <= 5; i++) px(c, 'sand2', Math.round(r0 + ((BX + 1 - r0) * i) / 5), Math.round(Y - 6 + b * (1 - i / 5) - 10 * (i / 5)));
+  };
 
   // ---------------------------------------------------------------- landmarks
   function drawLighthouse(c, x, y, t, L) {
@@ -2132,6 +2173,24 @@
         px(c, 'gold', rx + 6, ry - 7); if (crow) px(c, 'gold', rx + 6, ry - 8); px(c, 'ink', rx + 4, ry - 8);
         px(c, 'gold', rx - 1, ry); px(c, 'gold', rx + 1, ry);
       }
+      // added 2026-12-05 (expansion run, idea 17992135491072758: a bigger chicken farm, more eggs for all the new
+      // people): stages 4-6. 4 the farm grows: a second lit nest window in the coop and a fourth hen (cream) in the
+      // run; 5 an egg crate full of eggs between the coop's legs, ready for the village; 6 a golden egg on top of
+      // the crate that glints (and glows a little at night).
+      if (st >= 4) {
+        rect(c, 'ink', x0 + 9, by - 17, 4, 4); rect(c, 'lanternhi', x0 + 10, by - 16, 2, 2); glow(lights, x0 + 11, by - 15, 10);
+        hen(x0 + 33, by - 6, 'cream', 3);
+      }
+      if (st >= 5) {
+        rect(c, 'ink', x0 + 8, by - 5, 7, 5); rect(c, 'wood3', x0 + 9, by - 4, 5, 3); rect(c, 'wood', x0 + 9, by - 2, 5, 1); px(c, 'wood2', x0 + 11, by - 3);
+        for (const ex of [x0 + 9, x0 + 11, x0 + 13]) { px(c, 'white', ex, by - 7); px(c, 'cream', ex, by - 6); }
+        px(c, 'cream', x0 + 10, by - 6); px(c, 'white', x0 + 12, by - 6);
+      }
+      if (st >= 6) {
+        px(c, 'gold', x0 + 11, by - 8); px(c, 'gold', x0 + 11, by - 7); px(c, 'gold2', x0 + 11, by - 6);
+        if (Math.floor(t * 2) % 3 === 0) px(c, 'lanternhi', x0 + 12, by - 8);
+        glow(lights, x0 + 11, by - 7, 6);
+      }
     },
     // Defences: a wall of sharpened stakes lashed with rope. 1 torches at both ends; 2 a small watchtower
     // behind the east end; 3 red banners on the wall and a guard in the tower.
@@ -2158,6 +2217,30 @@
         rect(c, 'ink', lx, by - 26, 2, 6); rect(c, 'ember', lx, by - 29, 2, 3); px(c, f ? 'lantern' : 'lanternhi', lx, by - 30); glow(lights, lx + 1, by - 27, 14);
       }
       if (st >= 3) for (const bx of [x0 + 10, x0 + 26]) { rect(c, 'ink', bx, by - 16, 6, 10); rect(c, 'ember', bx + 1, by - 15, 4, 8); rect(c, 'gold', bx + 1, by - 12, 4, 1); px(c, 'ink', bx + 2, by - 7); px(c, 'ink', bx + 3, by - 7); }
+      // added 2026-12-05 (expansion run, ideas Ugxp_1obx3lzoWydAC14AaABAg + UgwZCLXxuE37RcUnqeF4AaABAg: defences, and
+      // Uros wants to build them): stages 4-6. 4 a dry-stone footing under the stakes; 5 a heavy gate in the middle
+      // (two oak leaves with iron bands and gold rings under a lintel); 6 a round red shield with a gold boss over the
+      // gate (the defenders' mark) and a torch burning on each side of it.
+      if (st >= 4) {
+        rect(c, 'ink', x0 - 1, by - 4, 50, 4);
+        for (let i = 0; i < 12; i++) { rect(c, i % 2 ? 'stone' : 'stone3', x0 + i * 4, by - 3, 3, 1); rect(c, i % 2 ? 'stone3' : 'stone', x0 + 2 + i * 4, by - 2, 3, 1); }
+        rect(c, 'stone2', x0, by - 1, 48, 1);
+      }
+      const pgx = x0 + 17;
+      if (st >= 5) {
+        rect(c, 'ink', pgx - 1, by - 26, 10, 26); rect(c, 'wood3', pgx, by - 25, 8, 1); rect(c, 'wood2', pgx, by - 24, 8, 1);
+        rect(c, 'wood', pgx, by - 23, 8, 23); rect(c, 'wood2', pgx + 3, by - 23, 1, 23); rect(c, 'ink', pgx + 4, by - 23, 1, 23);
+        rect(c, 'stone2', pgx, by - 19, 8, 1); rect(c, 'stone2', pgx, by - 8, 8, 1);
+        px(c, 'gold', pgx + 2, by - 13); px(c, 'gold', pgx + 6, by - 13);
+      }
+      if (st >= 6) {
+        rect(c, 'ink', pgx + 1, by - 33, 6, 7); rect(c, 'ember', pgx + 2, by - 32, 4, 5); rect(c, 'ember2', pgx + 2, by - 28, 4, 1);
+        rect(c, 'gold', pgx + 3, by - 31, 2, 2); px(c, 'gold2', pgx + 4, by - 30);
+        for (const lx of [pgx - 4, pgx + 10]) {
+          const f = Math.floor(t * 8 + lx) % 2;
+          rect(c, 'ink', lx, by - 22, 2, 6); rect(c, 'ember', lx, by - 25, 2, 3); px(c, f ? 'lantern' : 'lanternhi', lx, by - 26); glow(lights, lx + 1, by - 23, 12);
+        }
+      }
     },
     // added 2026-11-16 (idea build, a viewer's idea): a hospital. A white two-storey hall with a teal roof, a
     // centre gable with a red cross on a white plate, glass double doors under a striped canopy, steps. 1 lit
@@ -2191,6 +2274,32 @@
         rect(c, 'ink', gx + 3, by - 8, 4, 4); rect(c, 'ember', gx + 4, by - 7, 2, 2);
       }
       if (st >= 3) { const w = Math.round(Math.sin(t * 3) * 1); rect(c, 'ink', cx, wt - 28, 1, 10); rect(c, 'ink', cx + 1, wt - 28 + w, 7, 6); rect(c, 'white', cx + 1, wt - 27 + w, 6, 4); rect(c, 'ember', cx + 3, wt - 27 + w, 2, 4); rect(c, 'ember', cx + 1, wt - 26 + w, 6, 2); }
+      // added 2026-12-05 (expansion run, idea 18136679047671603: a health check for every villager): stages 4-6 are
+      // the village health check. 4 two villagers queue east of the doors for their check-up; 5 a nurse in a white
+      // cap with a red cross ticks them off on a clipboard; 6 everyone is checked: a gold-and-green laurel round the
+      // cross sign and a gold "checked" sticker on each one in the queue (and the nurse).
+      const hcQueue = [[x0 + 40, 'sea2', 'skin1', 'wood2'], [x0 + 44, 'moss', 'skin4', 'ink']];
+      if (st >= 4) for (const [gx, coat, skin, hair] of hcQueue) {
+        rect(c, 'ink', gx - 1, by - 14, 5, 14);
+        rect(c, hair, gx, by - 13, 3, 1); rect(c, skin, gx, by - 12, 3, 2); px(c, 'ink', gx, by - 12);
+        rect(c, coat, gx, by - 10, 3, 7); px(c, skin, gx - 1, by - 7);
+        rect(c, 'wood2', gx, by - 3, 1, 2); rect(c, 'wood2', gx + 2, by - 3, 1, 2);
+        if (st >= 6) px(c, 'gold', gx + 1, by - 9);
+      }
+      if (st >= 5) { // the nurse with a clipboard, facing the queue
+        const nx = x0 + 34, tick = Math.floor(t * 1.5) % 2;
+        rect(c, 'ink', nx - 1, by - 16, 5, 16);
+        rect(c, 'white', nx, by - 15, 3, 1); px(c, 'ember', nx + 1, by - 15);
+        rect(c, 'wood', nx, by - 14, 3, 1); rect(c, 'skin2', nx, by - 13, 3, 2); px(c, 'ink', nx + 2, by - 13);
+        rect(c, 'sea3', nx, by - 11, 3, 8); rect(c, 'white', nx + 1, by - 10, 1, 6);
+        rect(c, 'skin2', nx, by - 3, 1, 2); rect(c, 'skin2', nx + 2, by - 3, 1, 2);
+        rect(c, 'ink', nx + 3, by - 10, 3, 5); rect(c, 'white', nx + 3, by - 9, 2, 3); px(c, 'moss', nx + 3 + tick, by - 9 + tick * 2);
+        if (st >= 6) px(c, 'gold', nx + 1, by - 6);
+      }
+      if (st >= 6) for (let i = 0; i < 5; i++) {
+        px(c, i % 2 ? 'gold' : 'moss', cx - 6, wt - 6 + i * 2); px(c, i % 2 ? 'gold' : 'moss', cx + 6, wt - 6 + i * 2);
+        if (i < 4) { px(c, 'moss2', cx - 7, wt - 5 + i * 2); px(c, 'moss2', cx + 7, wt - 5 + i * 2); }
+      }
     },
   };
   // added 2026-11-20 (idea build, a viewer's idea): a trading post at the start of a trade route to another
@@ -2246,6 +2355,36 @@
       rect(c, 'teal', gx, by - 11, 3, 8); rect(c, 'teal2', gx + 2, by - 11, 1, 8); rect(c, 'wood2', gx, by - 7, 3, 1);
       rect(c, 'wood2', gx, by - 3, 1, 2); rect(c, 'wood2', gx + 2, by - 3, 1, 2);
       rect(c, 'ink', gx + 3, by - 9, 3, 3); px(c, 'gold', gx + 4, by - 8);
+    }
+    // added 2026-12-05 (expansion run, ideas UgyKt2en95uvxjwTNdl4AaABAg (a commerce guild that taxes the visiting
+    // merchants) and UgxwRTJJUjhjmljL2Fp4AaABAg (caravan guards for the trade routes)): stages 4-6. 4 the commerce
+    // guild's tax: an iron-banded chest heaped with gold coins on the crate, and the guild's tax collector (plum coat,
+    // gold chain, a ledger) at the counter; 5 two caravan guards (steel helmets, red tunics, blue shields, spears)
+    // by the wagon; 6 a plum guild banner with a gold coin hanging from the booth's corner post.
+    if (st >= 4) {
+      rect(c, 'ink', x0 + 20, by - 10, 6, 5); rect(c, 'wood2', x0 + 21, by - 9, 4, 3); rect(c, 'stone2', x0 + 21, by - 8, 4, 1);
+      px(c, 'gold', x0 + 21, by - 10); px(c, 'gold2', x0 + 22, by - 10); px(c, 'gold', x0 + 23, by - 10); px(c, 'gold2', x0 + 24, by - 10); px(c, 'gold', x0 + 22, by - 11); px(c, 'gold', x0 + 23, by - 11);
+      if (Math.floor(t * 2) % 3 === 0) px(c, 'lanternhi', x0 + 23, by - 11);
+      const gx = x0 + 13;
+      rect(c, 'ink', gx - 1, by - 15, 5, 15);
+      rect(c, 'plum2', gx, by - 14, 3, 1); rect(c, 'skin1', gx, by - 13, 3, 2); px(c, 'ink', gx, by - 13);
+      rect(c, 'plum', gx, by - 11, 3, 8); rect(c, 'plum2', gx + 2, by - 11, 1, 8);
+      px(c, 'gold', gx, by - 11); px(c, 'gold', gx + 1, by - 10); px(c, 'gold', gx + 2, by - 11);
+      rect(c, 'wood2', gx, by - 3, 1, 2); rect(c, 'wood2', gx + 2, by - 3, 1, 2);
+      rect(c, 'ink', gx + 3, by - 9, 3, 4); rect(c, 'cream', gx + 3, by - 8, 2, 2); px(c, 'ember', gx + 4, by - 8);
+    }
+    if (st >= 5) for (const [gx, skin] of [[x0 + 39, 'skin3'], [x0 + 45, 'skin1']]) { // the caravan guards
+      rect(c, 'ink', gx - 1, by - 16, 5, 16);
+      rect(c, 'stone3', gx, by - 15, 3, 2); px(c, 'stone', gx + 2, by - 14);
+      rect(c, skin, gx, by - 13, 3, 2); px(c, 'ink', gx + 1, by - 13);
+      rect(c, 'ember', gx, by - 11, 3, 8); rect(c, 'wood2', gx, by - 7, 3, 1);
+      rect(c, 'stone2', gx, by - 3, 1, 2); rect(c, 'stone2', gx + 2, by - 3, 1, 2);
+      rect(c, 'ink', gx + 2, by - 26, 3, 4); px(c, 'stone3', gx + 3, by - 25); px(c, 'stone3', gx + 3, by - 24); rect(c, 'wood2', gx + 3, by - 22, 1, 20); px(c, skin, gx + 3, by - 10);
+      rect(c, 'ink', gx - 1, by - 10, 4, 5); rect(c, 'sea2', gx, by - 9, 2, 3); px(c, 'gold', gx, by - 8);
+    }
+    if (st >= 6) { const w = Math.round(Math.sin(t * 3) * 1);
+      rect(c, 'ink', x0, by - 17, 5, 9 + w); rect(c, 'plum', x0 + 1, by - 16, 3, 7 + w); px(c, 'plum2', x0 + 3, by - 16);
+      px(c, 'gold', x0 + 2, by - 13); px(c, 'gold2', x0 + 2, by - 12); px(c, 'ink', x0 + 2, by - 9 + w);
     }
   };
   // added 2026-11-21 (idea build, a viewer's idea): a small seaweed farm for nori (sushi). A wooden basin of

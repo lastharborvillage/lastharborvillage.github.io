@@ -870,6 +870,23 @@
       { ax: 1, ay: 3, rows: ['.jj.', 'wWWw', 'wMWw', 'wWWw', 'wwww'] },
       { ax: 1, ay: 3, rows: ['.jj.', 'wWWw', 'wWWw', 'wWMw', 'wwww'] },
     ] },
+    // added 2026-12-12 (expansion run, idea 17993761052862055: a voyage crew of trades): a canvas sea bag with a red
+    // band, carried by its strap and swinging; for crew members packing for the voyage
+    seabag: { rate: 1.2, bob: true, frames: [
+      { ax: 1, ay: 0, rows: ['.d...', 'kTTTk', 'TnRnT', 'TTTTT', 'kTTTk'] },
+      { ax: 2, ay: 0, rows: ['..d..', 'kTTTk', 'TnRnT', 'TTTTT', 'kTTTk'] },
+    ] },
+    // added 2026-12-12 (expansion run, the voyage crew): a brass compass, the red needle swinging; navigators, the captain
+    compass: { rate: 1, bob: false, frames: [
+      { ax: 1, ay: 1, rows: ['.uu.', 'uWRu', 'uWWu', '.uu.'] },
+      { ax: 1, ay: 1, rows: ['.uu.', 'uRWu', 'uWWu', '.uu.'] },
+    ] },
+    // added 2026-12-12 (expansion run, idea 17883250452548543: Twigs comes into town for ingredients): a paper shopping
+    // bag with a leek and a loaf sticking out
+    groceries: { rate: 1.2, bob: true, frames: [
+      { ax: 2, ay: 2, rows: ['.M.w.', '.Mww.', 'kNNNk', 'kNnNk', 'kNNNk', 'kkkkk'] },
+      { ax: 2, ay: 1, rows: ['.M.w.', '.Mww.', 'kNNNk', 'kNnNk', 'kNNNk', 'kkkkk'] },
+    ] },
   };
 
   // Pets stand next to their villager. Bottom-centre anchored, two frames.

@@ -1439,6 +1439,35 @@
       glow(lights, cx, cy - 4, 22);
       rect(c, 'ink', cx - 15, cy + 3, 9, 4); rect(c, 'wood', cx - 14, cy + 4, 7, 2); rect(c, 'ink', cx + 6, cy - 9, 9, 4); rect(c, 'wood', cx + 7, cy - 8, 7, 2);
       if ((l.stage || 0) >= 1) { rect(c, 'ink', cx + 7, cy + 3, 9, 4); rect(c, 'wood', cx + 8, cy + 4, 7, 2); }
+      // added 2026-12-12 (expansion run, idea 18103718681377772: a yearly Twigs Day supper for the whole village): stages
+      // 4-6 set a long feast table behind the fire. 4 the table under a white cloth with plates, and a high-backed plum
+      // chair with a gold star at the east end for the guest of honour; 5 the supper on it (a loaf, a wheel of cheese, a
+      // roast chicken that steams, apples, a pear and nuts); 6 three candles flicker on it and a string of lanterns runs
+      // from the banner pole to the guest's chair.
+      if ((l.stage || 0) >= 4) {
+        const st = l.stage, ty = cy - 17;
+        rect(c, 'ink', cx + 16, ty - 8, 4, 15); rect(c, 'plum', cx + 17, ty - 7, 2, 13); rect(c, 'plum2', cx + 18, ty - 7, 1, 13); px(c, 'gold', cx + 17, ty - 6); px(c, 'gold2', cx + 18, ty - 6);
+        rect(c, 'ink', cx + 14, ty + 1, 5, 3); rect(c, 'plum', cx + 15, ty + 2, 3, 1); rect(c, 'wood2', cx + 15, ty + 4, 1, 3);
+        rect(c, 'ink', cx - 14, ty - 2, 29, 7); rect(c, 'white', cx - 13, ty - 1, 27, 3); rect(c, 'cream', cx - 13, ty + 2, 27, 2);
+        for (const lx of [cx - 12, cx + 12]) { rect(c, 'ink', lx - 1, ty + 5, 3, 3); rect(c, 'wood2', lx, ty + 5, 1, 3); }
+        for (let i = 0; i < 5; i++) rect(c, 'stone3', cx - 11 + i * 5, ty, 2, 1);
+        if (st >= 5) {
+          rect(c, 'ink', cx - 12, ty - 3, 6, 3); rect(c, 'wood3', cx - 11, ty - 2, 4, 2); px(c, 'gold', cx - 10, ty - 2); // a loaf
+          rect(c, 'ink', cx - 5, ty - 3, 5, 3); rect(c, 'gold', cx - 4, ty - 2, 3, 2); px(c, 'gold2', cx - 2, ty - 1); // cheese
+          rect(c, 'ink', cx, ty - 4, 7, 4); rect(c, 'wood3', cx + 1, ty - 3, 5, 2); rect(c, 'wood', cx + 2, ty - 2, 3, 1); px(c, 'cream', cx, ty - 5); px(c, 'cream', cx + 6, ty - 5); // roast chicken
+          for (let i = 0; i < 2; i++) { const ph = (t * 0.7 + i / 2) % 1; px(c, 'fog2', cx + 3 + Math.round(Math.sin(ph * 6 + i)), ty - 6 - Math.round(ph * 5)); }
+          px(c, 'ember', cx + 8, ty - 1); px(c, 'ember', cx + 9, ty - 2); px(c, 'ember2', cx + 9, ty - 1); px(c, 'gold', cx + 10, ty - 2); px(c, 'moss', cx + 10, ty - 3); // apples, a pear
+          px(c, 'wood2', cx + 12, ty - 1); px(c, 'wood', cx + 13, ty - 1); px(c, 'wood2', cx + 12, ty - 2); // nuts
+        }
+        if (st >= 6) {
+          for (const [k, x] of [[0, cx - 13], [1, cx - 6], [2, cx + 7]]) { rect(c, 'white', x, ty - 4, 1, 3); px(c, Math.floor(t * 5 + k) % 2 ? 'lanternhi' : 'lantern', x, ty - 5); glow(lights, x, ty - 5, 8); }
+          const xa = x0 - 4, ya = y0 + 6, xb = cx + 17, yb = ty - 9, n = xb - xa;
+          for (let k = 0; k <= n; k++) {
+            const x = xa + k, y = Math.round(ya + (yb - ya) * k / n + Math.sin(k / n * Math.PI) * 4);
+            if (k % 6 === 3) { px(c, 'lanternhi', x, y + 1); glow(lights, x, y + 1, 6); } else px(c, 'ink', x, y);
+          }
+        }
+      }
     },
     pit(c, x0, y0, l, t, lights) {
       const cx = x0 + 16, cy = y0 + 18;

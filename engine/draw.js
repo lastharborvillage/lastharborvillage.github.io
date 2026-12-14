@@ -1430,6 +1430,44 @@
         rect(c, 'wood4', x0 + 4, by - 19 + row * 6, 40, 3);
         for (let i = 0; i < 9; i++) { const k = (i + row + (l.stage || 0)) % 4; px(c, 'moss', x0 + 6 + i * 4, by - 20 + row * 6); px(c, ['rose', 'gold', 'white', 'ember'][k], x0 + 6 + i * 4, by - 21 + row * 6); }
       }
+      // added 2026-12-14 (idea build, idea UgzADlr2IzrTxEhOHhV4AaABAg: a seed-planting robot for the farmers, built by Wolf):
+      // stages 4-6 = the robot's garden (no village has a garden landmark, so nothing old changes). 4 Cosi, a friendly scrap
+      // robot on tracks (grey box body with a blinking chest light, a head with two lit eyes and a smile turned the way it
+      // rolls, a blinking antenna, a seed hopper on its back), rolls up and down the front row dropping seeds into the soil;
+      // 5 three seed sacks by the east fence; 6 a small yellow helper robot with a watering spout works the middle row.
+      if ((l.stage || 0) >= 4) {
+        const st = l.stage, lights = arguments[5], gl = (x, y, r) => { if (lights) glow(lights, x, y, r); };
+        const u = (t * 0.22) % 2, p = u < 1 ? u : 2 - u, dir = u < 1 ? 1 : -1;
+        if (st >= 5) for (const [sx, sy] of [[x0 + 37, by - 3], [x0 + 42, by - 3], [x0 + 39, by - 8]]) {
+          rect(c, 'ink', sx, sy - 7, 5, 7); rect(c, 'sand2', sx + 1, sy - 6, 3, 5); rect(c, 'cream', sx + 1, sy - 6, 1, 4);
+          px(c, 'wood2', sx + 2, sy - 8); px(c, 'moss', sx + 2, sy - 4); px(c, 'moss2', sx + 3, sy - 4);
+        }
+        if (st >= 6) { // the helper, one row further back, rolling the other way
+          const hd = -dir, hx = x0 + 10 + Math.round((1 - p) * 18), hy = by - 10;
+          const sp = hd > 0 ? hx + 6 : hx - 1;
+          rect(c, 'ink', sp, hy - 6, 2, 2);
+          for (let i = 0; i < 2; i++) { const ph = (t * 1.8 + i / 2) % 1; px(c, 'sea3', sp + (hd > 0 ? 1 : 0) + hd * Math.round(ph * 2), hy - 4 + Math.round(ph * 3)); }
+          rect(c, 'ink', hx, hy - 3, 7, 3); rect(c, 'stone2', hx + 1, hy - 2, 5, 1);
+          rect(c, 'ink', hx + 1, hy - 8, 5, 6); rect(c, 'gold', hx + 2, hy - 7, 3, 4); rect(c, 'gold2', hx + 2, hy - 4, 3, 1);
+          rect(c, 'ink', hx + 1, hy - 12, 5, 5); rect(c, 'gold', hx + 2, hy - 11, 3, 3);
+          px(c, 'sea3', hx + 2, hy - 10); px(c, 'sea3', hx + 4, hy - 10); gl(hx + 3, hy - 10, 5);
+          px(c, 'ink', hx + 3, hy - 13); px(c, Math.floor(t * 3 + 1) % 2 ? 'ember' : 'ember2', hx + 3, hy - 14);
+        }
+        const rx = x0 + 8 + Math.round(p * 16), fy = by - 4, bx = dir > 0 ? rx - 2 : rx + 9;
+        for (let i = 0; i < 3; i++) { const ph = (t * 1.5 + i / 3) % 1; px(c, 'wood2', bx + (dir > 0 ? 1 : 2), fy - 6 + Math.round(ph * 3)); } // seeds falling
+        rect(c, 'ink', bx, fy - 13, 4, 7); rect(c, 'sand2', bx + 1, fy - 12, 2, 5); px(c, 'wood2', bx + 1, fy - 12); px(c, 'gold', bx + 2, fy - 12); // seed hopper
+        rect(c, 'ink', rx, fy - 4, 11, 4); rect(c, 'stone2', rx + 1, fy - 3, 9, 2); // tracks
+        for (let i = 0; i < 3; i++) px(c, 'stone3', rx + 1 + (((i * 3 + Math.floor(t * 6) * dir) % 9) + 9) % 9, fy - 3);
+        rect(c, 'ink', rx + 1, fy - 12, 9, 9); rect(c, 'stone3', rx + 2, fy - 11, 7, 7); rect(c, 'stone', rx + 2, fy - 6, 7, 2); // body
+        rect(c, 'ink', rx + 4, fy - 10, 3, 3); px(c, Math.floor(t * 2) % 2 ? 'moss' : 'gold', rx + 5, fy - 9); // chest light
+        px(c, 'ink', rx + 5, fy - 13);
+        rect(c, 'ink', rx + 2, fy - 19, 7, 6); rect(c, 'stone3', rx + 3, fy - 18, 5, 4); // head
+        const ex = dir > 0 ? rx + 5 : rx + 3;
+        px(c, 'sea3', ex, fy - 17); px(c, 'sea3', ex + 2, fy - 17); gl(ex + 1, fy - 17, 6);
+        px(c, 'ink', ex, fy - 16); px(c, 'ink', ex + 1, fy - 15); px(c, 'ink', ex + 2, fy - 16); // a smile
+        rect(c, 'ink', rx + 5, fy - 22, 1, 3);
+        const blink = Math.floor(t * 3) % 2; px(c, blink ? 'lanternhi' : 'ember', rx + 5, fy - 23); if (blink) gl(rx + 5, fy - 23, 6);
+      }
     },
     campfire(c, x0, y0, l, t, lights) {
       const cx = x0 + 16, cy = y0 + 22;

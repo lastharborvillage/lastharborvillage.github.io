@@ -526,10 +526,11 @@
   }
 
   // Water tile with moving waves and shore foam.
-  const waterBase = (tx, ty) => { const d = map.coastY(tx) - ty; return d <= 1 ? 'sea3' : d <= 3 ? 'sea2' : 'sea'; };
+  // (round Hollow Isle the depth counts from the isle's shore: map.isleDist)
+  const waterBase = (tx, ty) => { const d = Math.min(map.coastY(tx) - ty, map.isleDist(tx, ty)); return d <= 1 ? 'sea3' : d <= 3 ? 'sea2' : 'sea'; };
   function drawWater(c, tx, ty, t) {
     const coast = map.coastY(tx);
-    const d = coast - ty;
+    const d = Math.min(coast - ty, map.isleDist(tx, ty));
     const base = waterBase(tx, ty);
     const hi = d <= 1 ? 'foam' : d <= 3 ? 'sea3' : 'sea2';
     const x0 = tx * T, y0 = ty * T;
@@ -2930,12 +2931,28 @@
     }
   }
 
-  function drawShip(c, planks, x, y, t) {
+  // so (the finale, 2026-12-19): { afloat: in the water (no cradle; the hull below the waterline is hidden,
+  // a wake when she moves: so.speed), sails: 0..1 hoisted (default: by the planks), crew: [{ id, app }] on
+  // deck, rock: 0..1 how much she rolls }
+  function drawShip(c, planks, x, y, t, so) {
+    if (so && so.afloat) {
+      const L = 104, sink = so.sink != null ? so.sink : 11, wl = Math.round(y - sink), bob = Math.round(Math.sin(t * 1.3) * 1 * (so.rock != null ? so.rock : 1));
+      c.save(); c.beginPath(); c.rect(x - 40, wl - 260, L + 80, 260 + bob); c.clip();
+      drawShip(c, planks, x, y + bob, t, { ...so, afloat: false, noCradle: true });
+      c.restore();
+      // the waterline: foam along the hull, and a wake behind her when she moves
+      for (let xx = x - 1; xx < x + L + 3; xx++) { const f = Math.sin(xx * 0.7 + t * 5) > 0.2; px(c, f ? 'foam' : 'sea3', xx, wl + bob); if (f && (xx + Math.floor(t * 8)) % 5 === 0) px(c, 'foam', xx, wl + bob + 1); }
+      const sp = so.speed || 0;
+      if (sp > 0) for (let i = 0; i < 26; i++) { const k = (i + t * 9 * sp) % 26, wx = x - 4 - k * 3, spread = Math.round(k * 0.35); if (C.h2(i, Math.floor(t * 6), 77) < 0.75) { px(c, 'foam', wx, wl + bob - spread); px(c, 'foam', wx, wl + bob + 1 + spread); } }
+      return;
+    }
     const st = map.shipStage(planks);
     const L = 104;
     // cradle and rails
+    if (!(so && so.noCradle)) {
     rect(c, 'sand3', x - 6, y + 2, L + 12, 2); rect(c, 'wood2', x - 6, y + 2, L + 12, 1);
     for (let i = 0; i < 6; i++) { const bx = x + 8 + i * 17; rect(c, 'ink', bx - 1, y - 5, 7, 7); rect(c, 'wood', bx, y - 4, 5, 5); rect(c, 'wood3', bx, y - 4, 5, 1); }
+    }
     if (st.index === 0) return;
     const full = (i) => (st.index > i ? 1 : st.index === i ? st.progress : 0);
     const u = (xx) => (xx - x) / L;
@@ -2975,6 +2992,8 @@
       }
       if (hp >= 1) for (let i = 0; i < 4; i++) { const px0 = x + 26 + i * 16; rect(c, 'ink', px0 - 1, top(px0) + 6, 5, 5); rect(c, 'night', px0, top(px0) + 7, 3, 3); }
     }
+    // the crew on deck (the finale), behind the rail
+    if (so && so.crew) so.crew.forEach((m, i) => { const n = so.crew.length, cx0 = x + 12 + Math.round((i + 0.5) * (L - 26) / Math.max(1, n)); drawVillager(c, m.app, m.id, cx0, Math.round(top(cx0)) + 1, t, null, { face: 1 }); });
     // deck rail
     const dp = full(4);
     if (dp > 0) for (let xx = x + 2; xx < x + 2 + (L - 4) * dp; xx++) { px(c, 'ink', xx, Math.round(top(xx)) - 1); px(c, 'wood2', xx, Math.round(top(xx))); if ((xx - x) % 7 === 0) rect(c, 'wood2', xx, top(xx) - 4, 1, 4), px(c, 'ink', xx, top(xx) - 5); }
@@ -2986,11 +3005,13 @@
       if (mp >= 1) for (const yy of [mTop + 6, mTop + 26]) { rect(c, 'ink', mx - 20, yy - 1, 41, 3); rect(c, 'wood2', mx - 19, yy, 39, 1); }
     }
     // sails
-    const sp = full(6);
+    const hoist = so && so.sails != null ? so.sails : null; // the finale: sails furled on the yards (0) .. hoisted (1)
+    const sp = hoist != null ? hoist : full(6);
+    if (hoist != null && hoist < 1) for (const yy of [mTop + 6, mTop + 26]) { rect(c, 'ink', mx - 18, yy + 1, 37, 3); rect(c, 'cream', mx - 17, yy + 1, 35, 2); for (let k = -15; k < 18; k += 6) px(c, 'sand', mx + k, yy + 2); }
     if (sp > 0) {
-      const n = sp >= 1 ? 2 : sp > 0.5 ? 2 : 1;
+      const n = hoist != null ? 2 : sp >= 1 ? 2 : sp > 0.5 ? 2 : 1;
       for (let s = 0; s < n; s++) {
-        const y0 = mTop + 7 + s * 20, h = s === 0 ? 18 : 22;
+        const y0 = mTop + 7 + s * 20, h = Math.max(1, Math.round((s === 0 ? 18 : 22) * (hoist != null ? hoist : 1)));
         const billow = Math.sin(t * 1.1 + s) * 1.2;
         for (let yy = 0; yy < h; yy++) {
           const bulge = Math.round(Math.sin((yy / h) * Math.PI) * (2.5 + billow));
@@ -3006,7 +3027,7 @@
       for (let i = 0; i < 10; i++) rect(c, i < 5 ? 'ember' : 'ember2', mx + 1 + i, mTop - 12 + (f && i > 4 ? 1 : 0), 1, 5 - Math.floor(i / 4));
     }
     // a ladder while building
-    if (st.index >= 2 && st.index < 6) { for (let i = 0; i < 20; i++) { px(c, 'wood2', x + L - 30 + Math.floor(i / 3), y - 4 - i); px(c, 'wood2', x + L - 25 + Math.floor(i / 3), y - 4 - i); if (i % 4 === 0) rect(c, 'wood2', x + L - 30 + Math.floor(i / 3), y - 4 - i, 6, 1); } }
+    if (st.index >= 2 && st.index < 6 && !(so && so.noCradle)) { for (let i = 0; i < 20; i++) { px(c, 'wood2', x + L - 30 + Math.floor(i / 3), y - 4 - i); px(c, 'wood2', x + L - 25 + Math.floor(i / 3), y - 4 - i); if (i % 4 === 0) rect(c, 'wood2', x + L - 30 + Math.floor(i / 3), y - 4 - i, 6, 1); } }
   }
 
   function drawGull(c, x, y, f) {
@@ -3017,15 +3038,19 @@
   // ---------------------------------------------------------------- fog wall
   // fast (website): the fog's noise is worked out once per 2x2 block (4x fewer noise calls; the
   // pixel-art dithering stays per pixel). Episodes use the exact per-pixel version.
-  function drawFog(c, x0, y0, w, h, t, fast) {
-    const fogTop = map.FOG_Y * T;
+  // fo (the finale, 2026-12-19): { y: the wall's row in tiles (world.story.fogY once the fog has lifted),
+  // hole: { x, y, r } a clearing in world pixels (the fog parting round the ship) }
+  function drawFog(c, x0, y0, w, h, t, fast, fo) {
+    const fogTop = (fo && fo.y != null ? fo.y : map.FOG_Y) * T;
+    const hole = fo && fo.hole;
+    const holeAt = (wx, wy) => hole.r - Math.hypot(wx - hole.x, (wy - hole.y) * 1.5);
     const maxEdge = fogTop + 30;
     if (y0 > maxEdge + 50) return;
     const rows = Math.min(h, Math.ceil(maxEdge + 50 - y0));
     if (rows <= 0) return;
     const F2 = rgb('fog2'), F = rgb('fog'), F3 = rgb('fog3'), WH = rgb('white');
     const noiseAt = (wx, wy) => C.vnoise(wx * 0.03 + t * 0.22, wy * 0.05, 5) * 0.6 + C.vnoise(wx * 0.09 - t * 0.17, wy * 0.12 + t * 0.05, 6) * 0.4;
-    if (fast) return drawFogHalf(c, x0, y0, w, rows, t, fogTop, noiseAt, [F2, F, F3, WH]);
+    if (fast) return drawFogHalf(c, x0, y0, w, rows, t, fogTop, noiseAt, [F2, F, F3, WH], hole && holeAt);
     const img = c.getImageData(0, 0, w, rows);
     const d = img.data;
     for (let xi = 0; xi < w; xi++) {
@@ -3033,7 +3058,8 @@
       const edge = fogTop + 12 * Math.sin(wx * 0.021 + t * 0.12) + 7 * Math.sin(wx * 0.057 - t * 0.21) + 6 * C.vnoise(wx * 0.05 + t * 0.3, t * 0.1, 4);
       for (let yi = 0; yi < rows; yi++) {
         const wy = y0 + yi;
-        const below = wy - edge;
+        let below = wy - edge;
+        if (hole) { below = Math.max(below, holeAt(wx, wy)); if (below >= 40) continue; }
         if (below >= 40) break; // nothing below the wall's ragged edge in this column
         const n = noiseAt(wx, wy);
         let a;
@@ -3054,7 +3080,7 @@
   // The same fog at half resolution (website): every value is worked out for 2x2 pixels at once into
   // a small see-through layer, which is then stretched over the scene (a quarter of the work).
   let fogLayer = null;
-  function drawFogHalf(c, x0, y0, w, rows, t, fogTop, noiseAt, [F2, F, F3, WH]) {
+  function drawFogHalf(c, x0, y0, w, rows, t, fogTop, noiseAt, [F2, F, F3, WH], holeAt) {
     const w2 = Math.ceil(w / 2) + 1, r2 = Math.ceil(rows / 2) + 1, ox = x0 & 1, oy = y0 & 1; // even world pixels
     if (!fogLayer || fogLayer.width !== w2 || fogLayer.height !== r2) fogLayer = canvas(w2, r2);
     const g = fogLayer.getContext('2d');
@@ -3063,7 +3089,9 @@
       const wx = x0 - ox + xi * 2;
       const edge = fogTop + 12 * Math.sin(wx * 0.021 + t * 0.12) + 7 * Math.sin(wx * 0.057 - t * 0.21) + 6 * C.vnoise(wx * 0.05 + t * 0.3, t * 0.1, 4);
       for (let yi = 0; yi < r2; yi++) {
-        const wy = y0 - oy + yi * 2, below = wy - edge;
+        const wy = y0 - oy + yi * 2;
+        let below = wy - edge;
+        if (holeAt) { below = Math.max(below, holeAt(wx, wy)); if (below >= 40) continue; }
         if (below >= 40) break;
         const n = noiseAt(wx, wy);
         let a;
@@ -3082,6 +3110,130 @@
     c.drawImage(fogLayer, -ox, -oy, w2 * 2, r2 * 2);
   }
 
+  // ---------------------------------------------------------------- Hollow Isle (the finale, 2026-12-19)
+  // map.ISLE: the second island behind the fog. stage = map.isleStage(world.isle.stones): 0 ruins, 1 the old
+  // houses repaired, 2 the orchard blooms, 3 a bridge across the bay, 4 the lamp's top floor.
+  // A ruined cottage of the first harbor: stone walls with a broken top, rafters, no roof, a dark window and a
+  // door in the same paint as Morten's lighthouse door. x0, y0 = top-left pixel of its 2x2 tiles.
+  function drawRuin(c, x0, y0, seed, t) {
+    const by = y0 + 2 * T - 2, L = x0 + 2, W = 28, H = 17;
+    rect(c, 'ink', L - 1, by - H - 1, W + 2, H + 2);
+    for (let yy = 0; yy < H; yy++) rect(c, yy % 4 === 3 ? 'stone2' : 'stone', L, by - H + yy, W, 1);
+    for (let i = 0; i < 6; i++) px(c, 'stone3', L + 2 + ((i * 7 + seed) % (W - 4)), by - H + 2 + ((i * 5) % (H - 4)));
+    // the broken top: bites out of the wall line
+    for (let x = 0; x < W; x++) { const bite = Math.floor(C.h2(x >> 2, seed, 71) * 6); for (let k = 0; k < bite - 2; k++) px(c, 'ink', L + x, by - H + k); }
+    // two bare rafters of the old gable
+    for (let i = 0; i < 9; i++) { px(c, 'ink', L + 6 + i, by - H - 1 - i); px(c, 'wood2', L + 7 + i, by - H - 1 - i); px(c, 'ink', L + W - 7 - i, by - H - 1 - i); px(c, 'wood2', L + W - 8 - i, by - H - 1 - i); }
+    // door (lighthouse paint) and a dark window
+    rect(c, 'ink', L + 5, by - 11, 8, 11); rect(c, 'wood2', L + 6, by - 10, 6, 10); rect(c, 'wood', L + 6, by - 10, 1, 10); px(c, 'gold', L + 10, by - 5);
+    rect(c, 'ink', L + 17, by - 12, 7, 6); rect(c, 'night', L + 18, by - 11, 5, 4); px(c, 'fog3', L + 19, by - 10);
+    // moss and a fallen stone
+    for (let i = 0; i < 5; i++) px(c, 'moss', L + 1 + ((i * 11 + seed * 3) % (W - 2)), by - 1 - (i % 2));
+    rect(c, 'ink', L + W + 1, by - 3, 4, 3); rect(c, 'stone', L + W + 2, by - 2, 2, 1);
+  }
+  // The great lamp tower on the east hill. lit: 0..1; tall: the top floor (season 2). Returns the lamp.
+  function drawLampTower(c, cx, by, t, lit, tall, lights) {
+    const H = 88 + (tall ? 18 : 0);
+    rect(c, 'ink', cx - 18, by - 5, 36, 6); rect(c, 'stone2', cx - 17, by - 4, 34, 4); rect(c, 'stone3', cx - 17, by - 4, 34, 1);
+    for (let i = 0; i < H; i++) {
+      const w = Math.round(13 - (i / H) * 4);
+      rect(c, 'ink', cx - w - 1, by - 5 - i, w * 2 + 2, 1);
+      rect(c, i % 6 === 5 ? 'night' : 'stone2', cx - w, by - 5 - i, w * 2, 1);
+      rect(c, 'stone', cx + w - 4, by - 5 - i, 4, 1);
+      if (i % 6 === 2) for (let k = -w + 3; k < w - 2; k += 6) px(c, 'night', cx + k + (i % 12 === 2 ? 3 : 0), by - 5 - i);
+    }
+    rect(c, 'ink', cx - 4, by - 18, 9, 13); rect(c, 'wood2', cx - 3, by - 17, 7, 12); rect(c, 'wood', cx - 3, by - 17, 1, 12); // its door, the same paint again
+    rect(c, 'ink', cx - 2, by - 44, 5, 7); rect(c, lit > 0.5 ? 'lantern' : 'night', cx - 1, by - 43, 3, 5);
+    const top = by - 5 - H;
+    if (tall) { // the top floor: a gallery with a rail
+      rect(c, 'ink', cx - 14, top - 1, 28, 3); rect(c, 'stone3', cx - 13, top, 26, 1);
+      for (let k = -12; k <= 12; k += 3) rect(c, 'ink', cx + k, top - 5, 1, 4);
+      rect(c, 'ink', cx - 13, top - 6, 26, 1);
+    } else { rect(c, 'ink', cx - 12, top - 1, 24, 3); rect(c, 'stone', cx - 11, top, 22, 1); }
+    // the lamp room: big glass, dark until it is lit
+    const g0 = top - 16;
+    rect(c, 'ink', cx - 9, g0, 18, 15);
+    rect(c, lit > 0 ? 'lanternhi' : 'night', cx - 8, g0 + 1, 16, 13);
+    if (lit > 0 && lit < 1) for (let yy = 0; yy < 13; yy++) for (let xx = 0; xx < 16; xx++) if (bayer(xx, yy) > lit) px(c, 'night', cx - 8 + xx, g0 + 1 + yy);
+    if (!lit) { px(c, 'fog3', cx - 5, g0 + 3); px(c, 'fog3', cx - 4, g0 + 4); px(c, 'fog3', cx + 4, g0 + 8); }
+    rect(c, 'ink', cx - 1, g0 + 1, 1, 13); rect(c, 'ink', cx - 9, g0 + 7, 18, 1);
+    for (let i = 0; i < 8; i++) rect(c, 'ink', cx - 10 + i, g0 - 1 - i, 20 - i * 2, 1), rect(c, 'stone2', cx - 9 + i, g0 - 1 - i, Math.max(0, 18 - i * 2), 1);
+    rect(c, 'ink', cx, g0 - 13, 1, 5);
+    const lamp = { x: cx, y: g0 + 7 };
+    if (lit > 0 && lights) lights.push({ x: lamp.x, y: lamp.y, r: Math.round(30 + 30 * lit), kind: 'greatlamp', lit });
+    return lamp;
+  }
+  // a fruit tree of the old orchard: bare and grey until it blooms (stage 2)
+  function drawOrchardTree(c, x, y, seed, t, bloom) {
+    rect(c, 'ink', x - 2, y - 9, 4, 9); rect(c, bloom ? 'wood2' : 'stone2', x - 1, y - 8, 2, 8);
+    if (!bloom) { for (let i = 0; i < 7; i++) { const a = -2.8 + i * 0.47, len = 6 + (i % 3) * 2; for (let k = 1; k < len; k++) { const bx = x + Math.round(Math.cos(a) * k), by = y - 9 + Math.round(Math.sin(a) * k * 1.2); px(c, 'ink', bx, by - 1); px(c, k > len - 3 ? 'stone3' : 'stone2', bx, by); } } return; }
+    const sw = Math.round(Math.sin(t * 0.8 + seed) * 0.5);
+    for (let yy = -8; yy <= 8; yy++) { const hw = Math.round(9 * Math.sqrt(1 - (yy / 9) ** 2)); rect(c, 'ink', x - hw - 1 + sw, y - 17 + yy, hw * 2 + 3, 1); rect(c, yy > 3 ? 'moss2' : 'moss', x - hw + sw, y - 17 + yy, hw * 2 + 1, 1); }
+    for (let i = 0; i < 12; i++) px(c, i % 3 ? 'white' : 'rose', x - 7 + C.h2(i, seed, 81) * 14 + sw, y - 24 + C.h2(i, seed, 82) * 12);
+  }
+  // The Keeper: a gentle giant, shy (he stoops and looks down), in a long coat and the giant knitted mittens.
+  // x, y = between his feet. o: { face: 1|-1, hands: 'down'|'up' (held out, for the cat), peek: 0..1 }
+  function drawKeeper(c, x, y, t, o = {}) {
+    const f = o.face || 1, breathe = Math.round(Math.sin(t * 1.4) * 0.6), up = o.hands === 'up';
+    const R = (col, dx, dy, w, h) => rect(c, col, f > 0 ? x + dx : x - dx - w, y + dy, w, h);
+    // boots and legs
+    R('ink', -9, -5, 8, 5); R('ink', 1, -5, 8, 5); R('wood4', -8, -4, 6, 3); R('wood4', 2, -4, 6, 3);
+    // the long coat (moss green, patched)
+    R('ink', -13, -38 + breathe, 26, 34 - breathe);
+    R('moss2', -12, -37 + breathe, 24, 32 - breathe); R('moss', -12, -37 + breathe, 8, 32 - breathe);
+    R('ink', 0, -30 + breathe, 1, 25); for (let i = 0; i < 4; i++) R('gold', 2, -28 + i * 6 + breathe, 1, 1);
+    R('sand2', 5, -16, 4, 4); R('ink', 5, -16, 4, 1); // a patch
+    R('wood2', -12, -20, 24, 2); // belt
+    // head: round, stooped forward a little, big grey beard, small kind eyes, a knitted cap
+    const hx = 2, hy = -52 + breathe;
+    R('ink', hx - 9, hy - 1, 18, 17); R('skin2', hx - 8, hy, 16, 15);
+    R('stone3', hx - 9, hy + 7, 18, 12); R('ink', hx - 9, hy + 18, 18, 1); R('white', hx - 7, hy + 8, 3, 9); R('stone3', hx - 4, hy + 15, 8, 3);
+    R('ink', hx + 1, hy + 4, 2, 2); R('ink', hx + 6, hy + 4, 2, 2); // eyes, looking down
+    R('skin2s', hx + 4, hy + 7, 3, 2); // nose
+    R('ink', hx - 9, hy - 6, 18, 7); R('ember', hx - 8, hy - 5, 16, 6); R('ember2', hx - 8, hy - 1, 16, 1); R('cream', hx - 1, hy - 8, 3, 3);
+    // arms and the giant mittens (red, like the one that washed ashore)
+    if (up) { R('ink', -15, -36 + breathe, 6, 12); R('moss2', -14, -35 + breathe, 4, 10); R('ink', 9, -36 + breathe, 6, 12); R('moss2', 10, -35 + breathe, 4, 10);
+      R('ink', -6, -27 + breathe, 22, 8); R('ember', -5, -26 + breathe, 20, 6); R('ember2', -5, -22 + breathe, 20, 1); R('white', -5, -26 + breathe, 20, 1); }
+    else { R('ink', -16, -35 + breathe, 5, 22); R('moss2', -15, -34 + breathe, 3, 20); R('ink', 11, -35 + breathe, 5, 22); R('moss2', 12, -34 + breathe, 3, 20);
+      R('ink', -17, -14, 7, 8); R('ember', -16, -13, 5, 6); R('white', -16, -13, 5, 1); R('ink', 10, -14, 7, 8); R('ember', 11, -13, 5, 6); R('white', 11, -13, 5, 1); }
+    return { headY: y - 58, handsY: y - 27 + breathe, handsX: x + f * 5 };
+  }
+  // The isle as objects (painted back to front with the rest of the scene). io: { lit, keeper: { x, y, ...drawKeeper opts } | null }
+  function isleObjects(add, c, world, t, lights, io, busy) {
+    const I = map.ISLE, isle = world.isle || {}, st = map.isleStage(isle.stones);
+    for (const [hx, hy] of map.ISLE_RUINS) {
+      for (let dx = -1; dx < 3; dx++) for (let dy = -1; dy < 3; dy++) busy.add((hx + dx) + ',' + (hy + dy));
+      const seed = (hx * 7 + hy * 13) & 63;
+      if (st >= 1) { const lay = { dx: 0, dy: 0, door: 0, seed: C.hashStr('ruin' + hx + ',' + hy) }; add((hy + 2) * T - 1, () => snowy(c, hx * T - 32, hy * T - 64, 128, 112, (g) => LH.bld.drawBuilding(g, hx * T, hy * T, LH.bld.spec('cottage', 'house', lay), t, lights, lay), 4)); }
+      else add((hy + 2) * T - 1, () => snowy(c, hx * T - 8, hy * T - 24, 48, 60, (g) => drawRuin(g, hx * T, hy * T, seed, t), 3));
+    }
+    const [tx, ty] = I.tower;
+    for (let dx = -1; dx < 4; dx++) for (let dy = -1; dy < 3; dy++) busy.add((tx + dx) + ',' + (ty + dy));
+    const lit = io.lit != null ? io.lit : isle.lit ? 1 : 0;
+    add((ty + 2) * T, () => snowy(c, tx * T - 24, ty * T - 140, 96, 176, (g) => drawLampTower(g, (tx + 1.5) * T, (ty + 2) * T, t, lit, st >= 4, lights), 4));
+    const [o0, o1, o2, o3] = map.ISLE_ORCHARD;
+    for (let x = o0; x <= o2; x++) for (let y = o1; y <= o3; y++) busy.add(x + ',' + y);
+    for (let x = o0; x <= o2; x += 2) for (let y = o1; y <= o3; y += 2) { const px0 = x * T + 8 + (y % 4 ? 8 : 0), py0 = y * T + 12; if (px0 < (o2 + 1) * T) add(py0, () => drawOrchardTree(c, px0, py0, x * 5 + y, t, st >= 2)); }
+    // the old pier into the bay, and (stage 3) the bridge across the bay's mouth
+    const [pxT, pyT] = I.pier, pX = pxT * T + 2, pTop = pyT * T;
+    add(pTop + 3 * T, () => { for (let yy = 0; yy < 3 * T; yy++) { rect(c, 'ink', pX - 1, pTop + yy, 14, 1); rect(c, yy % 4 === 3 ? 'wood2' : 'wood3', pX, pTop + yy, 12, 1); } for (let k = 0; k < 3; k++) { rect(c, 'ink', pX - 2, pTop + 10 + k * 16, 3, 7); rect(c, 'ink', pX + 11, pTop + 10 + k * 16, 3, 7); } });
+    if (st >= 3) {
+      const by = -35 * T + 4, x0 = Math.round((I.bay[0] - I.bay[2] - 0.5) * T), x1 = Math.round((I.bay[0] + I.bay[2] + 0.5) * T);
+      add(by + 6, () => { rect(c, 'ink', x0, by - 1, x1 - x0, 6); for (let x = x0 + 1; x < x1 - 1; x++) rect(c, x % 4 === 0 ? 'wood2' : 'wood3', x, by, 1, 4); for (let x = x0 + 4; x < x1; x += 12) rect(c, 'ink', x, by + 4, 2, 6); for (let x = x0; x < x1; x++) if (x % 3 === 0) px(c, 'wood2', x, by - 4); rect(c, 'wood2', x0, by - 3, x1 - x0, 1); });
+    }
+    if (io.keeper) { const k = io.keeper; add(k.y, () => { const r = drawKeeper(c, k.x, k.y, t, k); if (k.cat) { const s = petSprite('cat'); c.drawImage(s.frames[animFrame('the-cat', 0.7, t)], Math.round(r.handsX - s.w / 2), Math.round(r.handsY - s.h + 3)); } }); }
+    else if (isle.keeper && !io.noKeeper) { const kx = (tx + 1.5) * T - 26, ky = (ty + 2) * T + 12; add(ky, () => drawKeeper(c, kx, ky, t, { face: -1 })); } // (the cat lives with him now, but wanders: episodes place it)
+  }
+  // far islands on the horizon once the fog has lifted (seeds for season 3: never explained)
+  function drawHorizon(c, fogY, bx0, bw, t) {
+    const y = (fogY + 5) * T;
+    for (const [cx, w, h] of [[-26 * T, 70, 14], [4 * T, 40, 9], [30 * T, 96, 18], [52 * T, 34, 7]]) {
+      if (cx + w < bx0 || cx - w > bx0 + bw) continue;
+      for (let yy = 0; yy < h; yy++) { const hw = Math.round(w * Math.sqrt(1 - (yy / h) ** 1.4) / 2); rect(c, yy < h / 2 ? 'fog3' : 'stone3', cx - hw, y - yy, hw * 2, 1); }
+      rect(c, 'fog', cx - w / 2 - 4, y + 1, w + 8, 1);
+    }
+  }
+
   // ---------------------------------------------------------------- the scene
   let buf = null;
 
@@ -3090,6 +3242,11 @@
     if (busy.has(tx + ',' + ty)) return null;
     const g = map.ground(tx, ty, districts);
     if (g !== 'grass' && g !== 'darkgrass' && g !== 'rockgrass') return null;
+    if (map.isIsle(tx, ty)) { // Hollow Isle: spruce and old dead trees, a wood on the north slope, few near the lane
+      const n = C.vnoise(tx / 5, ty / 5, 16), dens = ty < -47 ? 0.12 + n * 0.45 : ty < -44 ? 0.05 + n * 0.12 : 0.03;
+      if (C.h2(tx, ty, 11) >= dens) return null;
+      return { x: tx * T + 8 + Math.round((C.h2(tx, ty, 23) - 0.5) * 10), y: ty * T + 10 + Math.round(C.h2(tx, ty, 24) * 6), kind: C.h2(tx, ty, 25) < 0.25 ? 'dead' : C.h2(tx, ty, 25) < 0.8 ? 'spruce' : 'pine' };
+    }
     if (ty < map.coastY(tx) + 3) return null;
     if (map.RESERVED.some((r) => tx >= r[0] - 1 && tx <= r[2] + 1 && ty >= r[1] - 1 && ty <= r[3] + 1)) return null;
     const dist = map.biomeAt(tx, ty, districts);
@@ -3633,6 +3790,10 @@
       const groundAt = makeGroundAt(paths, busy);
       for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) if (!landTile(c, groundAt, tx, ty, 0, 0)) { drawWater(c, tx, ty, t); const sh = shoreTile(tx, ty, groundAt); if (sh) c.drawImage(sh, tx * T, ty * T); }
     }
+    // the finale (2026-12-19): where the fog wall stands (world.story.fogY once it has lifted; o.fog in the
+    // finale's own shots), and the far islands that show on the horizon once it has
+    const fogY = o.fog && o.fog.y != null ? o.fog.y : world.story && world.story.fogY != null ? world.story.fogY : null;
+    if (fogY != null && fogY < map.FOG_Y) drawHorizon(c, fogY, bx0, bw, t);
 
     // objects, painted back to front
     const objs = [];
@@ -3712,7 +3873,18 @@
     }
     const ship = world.ship || { planks: 0 };
     const planks = o.planks != null ? o.planks : ship.planks;
-    if (ship.x != null) add(ship.y + 3, () => drawShip(c, planks, ship.x, ship.y, t));
+    // the finale: o.ship { x, y, afloat, sails, crew } moves the ship (the launch); once launched
+    // (ship.launched) the slipway holds Bram's second ship (ship.second planks) and The Wanderer is moored at
+    // Hollow Isle's pier once the fog has lifted (world.story.fogY), else she is away at sea
+    const os = o.ship || (ship.launched ? { away: true } : null);
+    if (ship.x != null && !os) add(ship.y + 3, () => drawShip(c, planks, ship.x, ship.y, t));
+    else if (ship.x != null) {
+      const atSlip = !os.away && os.x === ship.x && os.y === ship.y && !os.afloat;
+      if (!atSlip) add(ship.y + 3, () => drawShip(c, ship.launched ? ship.second || 0 : 0, ship.x, ship.y, t));
+      const moor = os.away && ship.launched && fogY != null ? { x: (map.ISLE.pier[0] + 1) * T + 4, y: (map.ISLE.bay[1] + 0.6) * T, afloat: true, sails: 0 } : null;
+      const at = os.away ? moor : os;
+      if (at) add(at.y + 3, () => drawShip(c, 1000, at.x, at.y, t, at));
+    }
     for (const p of world.props || []) {
       const fn = PROPS[p.type];
       if (!fn) throw new Error('unknown prop ' + p.type);
@@ -3754,6 +3926,8 @@
         add(pen.yf, () => snowy(c, ...gb, (g) => LH.bld.drawGarden(g, pen, district, t, 'front'), 2));
       }
     }
+    // Hollow Isle (map.ISLE): the ruins, the lamp tower, the orchard, the pier (and the Keeper once he is known)
+    if (by0 < (map.ISLE.bottom + 4) * T && by0 + bh > (map.ISLE.top - 10) * T) isleObjects(add, c, world, t, lights, o.isle || {}, busy);
     // the followers' camp on the beach: one tent per follower (see map.camp)
     const followers = o.followers != null ? o.followers : (world.story && world.story.followers) || 0;
     const tentLit = !!(world.story && world.story.tentLights) || !!XMAS; // Christmas: lanterns at the tents
@@ -3863,7 +4037,7 @@
 
     // fog wall
     c.setTransform(1, 0, 0, 1, 0, 0);
-    drawFog(c, bx0, by0, bw, bh, t, o.fast);
+    drawFog(c, bx0, by0, bw, bh, t, o.fast, fogY != null || (o.fog && o.fog.hole) ? { y: fogY, hole: o.fog && o.fog.hole } : undefined);
 
     // time of day
     if (tod.tint) {
@@ -3893,12 +4067,16 @@
         c.fillStyle = g;
         c.fillRect(l.x - l.r, l.y - l.r, l.r * 2, l.r * 2);
       }
-      const lh = lights.find((l) => l.kind === 'lighthouse');
-      if (lh && tod.beam > 0) {
-        const ang = -Math.PI / 2 + Math.sin(t * 0.45) * 1.25;
-        const len = 420, spread = 0.13;
+      // o.beam (the finale): { angle, strength, len } aims Morten's light (at the ship sailing into the fog)
+      const ob = o.beam || {};
+      let lh = lights.find((l) => l.kind === 'lighthouse');
+      if (!lh && o.beam) { const b = (world.buildings || []).find((q) => q.type === 'lighthouse'); if (b) lh = { x: b.tileX * T + T, y: b.tileY * T + 2 * T - 62 }; }
+      const beamK = ob.strength != null ? ob.strength : tod.beam;
+      if (lh && beamK > 0) {
+        const ang = ob.angle != null ? ob.angle : -Math.PI / 2 + Math.sin(t * 0.45) * 1.25;
+        const len = ob.len || 420, spread = 0.13;
         const g = c.createRadialGradient(lh.x, lh.y, 4, lh.x, lh.y, len);
-        g.addColorStop(0, 'rgba(255,217,138,' + 0.38 * tod.beam + ')');
+        g.addColorStop(0, 'rgba(255,217,138,' + 0.38 * beamK + ')');
         g.addColorStop(1, 'rgba(255,217,138,0)');
         c.fillStyle = g;
         c.beginPath();
@@ -3908,8 +4086,22 @@
         c.closePath();
         c.fill();
       }
+      // Hollow Isle's great lamp, once relit: a slow turning beam, wider and longer than Morten's
+      for (const gl of lights) {
+        if (gl.kind !== 'greatlamp') continue;
+        const ang = o.isle && o.isle.beamAngle != null ? o.isle.beamAngle : Math.PI / 2 + Math.sin(t * 0.3) * 1.4, len = 560 * (gl.lit || 1), spread = 0.16;
+        const g = c.createRadialGradient(gl.x, gl.y, 4, gl.x, gl.y, len);
+        g.addColorStop(0, 'rgba(255,230,160,' + 0.45 * tod.lights + ')');
+        g.addColorStop(1, 'rgba(255,230,160,0)');
+        c.fillStyle = g;
+        c.beginPath(); c.moveTo(gl.x, gl.y);
+        c.lineTo(gl.x + Math.cos(ang - spread) * len, gl.y + Math.sin(ang - spread) * len);
+        c.lineTo(gl.x + Math.cos(ang + spread) * len, gl.y + Math.sin(ang + spread) * len);
+        c.closePath(); c.fill();
+      }
       c.globalCompositeOperation = 'source-over';
     }
+    for (const e of o.over || []) e.draw(c, tod); // the finale: drawn over the fog (the light that answers)
 
     // blit, nearest neighbour
     ctx.imageSmoothingEnabled = false;

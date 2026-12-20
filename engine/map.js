@@ -37,7 +37,67 @@
     c -= 5 * Math.exp(-Math.pow((x + 39) / 5, 2));
     return Math.round(c);
   }
-  const isLand = (x, y) => y >= coastY(x);
+  // Hollow Isle (the finale, 2026-12-19): the second island, north of Last Harbor behind the fog wall.
+  // A crescent round a bay that opens south (toward Last Harbor); the ruined first harbor is at the
+  // head of the bay, the great lamp tower on the east hill. It lies deep inside the fog, so nothing of
+  // it shows until world.story.fogY moves the wall north (draw.js) after "The Other Side".
+  const ISLE = { cx: 8, cy: -43, rx: 28, ry: 10, bay: [8.5, -35, 5.5, 3.9], quay: [4, -40, 13, -40], pier: [5, -39], tower: [24, -47], top: -55, bottom: -32 };
+  const ISLE_LOBES = [[8, -45, 17, 6], [-7, -41, 10, 6.5], [25, -45, 9, 6.5], [3, -51, 9, 3.5], [1, -37, 6, 3.6], [16, -37.5, 6.5, 3.6], [-14, -45, 4, 3]];
+  const isIsle = (x, y) => {
+    if (y < ISLE.top || y > ISLE.bottom || x < ISLE.cx - ISLE.rx - 3 || x > ISLE.cx + ISLE.rx + 3) return false;
+    const n = (vnoise(x / 3, y / 3, 701) - 0.5) * 0.7 + (vnoise(x / 1.5, y / 1.5, 702) - 0.5) * 0.25;
+    let inside = false;
+    for (const [lx, ly, rx, ry] of ISLE_LOBES) { const u = (x + 0.5 - lx) / rx, v = (y + 0.5 - ly) / ry, d = u * u + v * v; if (d + n * d < 1) { inside = true; break; } } // (the noise only ruffles the edges)
+    if (!inside) return false;
+    const [bx, by, brx, bry] = ISLE.bay, bu = (x + 0.5 - bx) / brx, bv = (y + 0.5 - by) / bry;
+    return bu * bu + bv * bv > 1; // the bay is water
+  };
+  // tiles from the nearest isle land (for the shallows round it), capped at 4
+  const isleDist = (x, y) => {
+    if (y < ISLE.top - 5 || y > ISLE.bottom + 5 || x < ISLE.cx - ISLE.rx - 8 || x > ISLE.cx + ISLE.rx + 8) return 9;
+    let d = 9;
+    for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) if (isIsle(x + dx, y + dy)) d = Math.min(d, Math.round(Math.hypot(dx, dy) + (h2(x, y, 704) - 0.5) * 0.8));
+    return d;
+  };
+  function isleGround(x, y) {
+    if (inRect(x, y, ISLE.quay)) return 'boards'; // the old quay at the head of the bay
+    let sea = 0;
+    for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) if (!isIsle(x + dx, y + dy)) sea++;
+    if (sea) return 'sand';
+    if ((y === -41 && x >= -10 && x <= 23) || (x === 23 && y >= -45 && y <= -41)) return 'path'; // the old lane along the head of the bay, up to the lamp tower
+    return h2(x, y, 703) < 0.3 ? 'rockgrass' : 'grass';
+  }
+  // Season 2 ("Wake up Hollow Isle"): every new villager adds a stone to the lamp tower; milestones wake
+  // the island up. world.isle = { stones, ... } (apply.mjs).
+  const ISLE_MILESTONES = [
+    { id: 'ruins', at: 0, label: 'the ruins' }, { id: 'homes', at: 25, label: 'the old houses repaired' },
+    { id: 'orchard', at: 75, label: 'the orchard blooms' }, { id: 'bridge', at: 150, label: 'a bridge across the bay' },
+    { id: 'topfloor', at: 300, label: "the lamp's top floor" },
+  ];
+  const isleStage = (stones) => { let s = 0; ISLE_MILESTONES.forEach((m, i) => { if ((stones || 0) >= m.at) s = i; }); return s; };
+  const ISLE_RUINS = [[-8, -43], [-4, -43], [0, -43], [14, -43], [18, -43], [-6, -39]]; // the old houses (top-left tile; doors onto the lane)
+  const ISLE_ORCHARD = [15, -39, 21, -36];
+  // Season 2: homes on the isle (villager home.isle true, apply.mjs): 2x2 plots on a 3-tile grid north of the
+  // lane, nearest the quay first, clear of the ruins, the orchard, the tower and the paths.
+  let isleSiteList = null;
+  function isleSites() {
+    if (isleSiteList) return isleSiteList;
+    const block = new Set();
+    const mk = (x0, y0, w, h) => { for (let x = x0 - 1; x <= x0 + w; x++) for (let y = y0 - 1; y <= y0 + h; y++) block.add(x + ',' + y); };
+    for (const [x, y] of ISLE_RUINS) mk(x, y, 2, 2);
+    mk(ISLE.tower[0], ISLE.tower[1], 3, 2);
+    mk(ISLE_ORCHARD[0], ISLE_ORCHARD[1], ISLE_ORCHARD[2] - ISLE_ORCHARD[0] + 1, ISLE_ORCHARD[3] - ISLE_ORCHARD[1] + 1);
+    const ok = (x, y) => { for (let dx = -1; dx <= 4; dx++) for (let dy = -1; dy <= 2; dy++) { const tx = x + dx, ty = y + dy; if (!isIsle(tx, ty) || block.has(tx + ',' + ty)) return false; const g = isleGround(tx, ty); if (g === 'boards' || (g === 'sand' && dy >= 0 && dx >= 0 && dx <= 1) || (g === 'path' && dy < 2)) return false; } return true; };
+    // every possible spot, nearest the quay first, then greedily the ones that keep the mainland's spacing
+    // (placeAll: no home's core, 4x3, within a tile of another's)
+    const cand = [];
+    for (let y = ISLE.top; y <= ISLE.bottom; y++) for (let x = ISLE.cx - ISLE.rx; x <= ISLE.cx + ISLE.rx; x++) if (ok(x, y)) cand.push({ x, y, d: (x + 1 - 8) ** 2 * 1.5 + (y + 1 + 41) ** 2 });
+    cand.sort((a, b) => a.d - b.d || a.x - b.x || a.y - b.y);
+    const list = [];
+    for (const q of cand) if (!list.some((o) => q.x - 1 <= o.x + 3 && o.x <= q.x + 4 && q.y - 1 <= o.y + 2 && o.y <= q.y + 3)) list.push(q);
+    return (isleSiteList = list);
+  }
+  const isLand = (x, y) => y >= coastY(x) || isIsle(x, y);
   const inRect = (x, y, r) => x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3];
   const reserved = (x, y) => RESERVED.some((r) => inRect(x, y, r));
 
@@ -90,7 +150,8 @@
   // Ground type of a land/sea tile.
   function ground(x, y, districts = DISTRICTS) {
     const c = coastY(x);
-    if (y < c) return c - y <= 2 ? 'shallow' : 'sea';
+    if (y < c && isIsle(x, y)) return isleGround(x, y);
+    if (y < c) return c - y <= 2 || isleDist(x, y) <= 2 ? 'shallow' : 'sea';
     const d = y - c;
     const dist = biomeAt(x, y, districts);
     // the beach is sand all along (the rocky strip by the cliffs is gone, 2026-11-10) and its inland
@@ -323,6 +384,11 @@
         newLook(v.home);
         placed.push(v.id);
         return;
+      }
+      if (v.home.isle) { // season 2 (Hollow Isle): ISLE homes on the isle's plots; when it is full, the harbour
+        const s = world.isle && isleSites().find((q) => free(q.x, q.y));
+        if (s) { v.home.tileX = s.x; v.home.tileY = s.y; v.home.district = 'harbour'; add(coreTiles(s.x, s.y)); newLook(v.home); placed.push(v.id); return; }
+        delete v.home.isle;
       }
       const open = unlocked(world, i + 1);
       if (!v.home.district || !ds[v.home.district] || !open.includes(v.home.district)) v.home.district = 'harbour';
@@ -783,7 +849,7 @@
       if (!h || h.tileX == null) { p.push(who + ': has no home tile (run placement)'); return; }
       if (!ds[h.district]) { p.push(who + ': unknown district ' + h.district); return; }
       if (ds[h.district].unlockAt > i + 1 && !v.founder && !h.solitary) p.push(who + ': district ' + h.district + ' was still locked when they joined');
-      if (!isSlot(h.tileX, h.tileY) && !siteOK(h.tileX, h.tileY)) p.push(who + ': home ' + h.tileX + ',' + h.tileY + ' is not a valid house spot'); // old grid plot or a spot off the grid
+      if (!(h.isle && isleSites().some((q) => q.x === h.tileX && q.y === h.tileY)) && !isSlot(h.tileX, h.tileY) && !siteOK(h.tileX, h.tileY)) p.push(who + ': home ' + h.tileX + ',' + h.tileY + ' is not a valid house spot'); // old grid plot or a spot off the grid
       if (h.kind && !HOME_KINDS.includes(h.kind)) p.push(who + ': unknown home kind "' + h.kind + '" (' + HOME_KINDS.join(', ') + ')');
       if (h.paint && !HOME_PAINTS.includes(h.paint)) p.push(who + ': unknown home paint "' + h.paint + '" (' + HOME_PAINTS.join(', ') + ')');
       claim(footprint(h.tileX, h.tileY), who);
@@ -857,5 +923,5 @@
     return null;
   }
 
-  LH.map = { SOLITARY_RING, SOLITARY_PLACES, solitaryRing, solitaryTiles, sitesNear, WATER_PROPS, waterSpot, seasonFor, snowfallFor, xmasFor, SEASON_LOOKS, commonFree, homePaths, frontPathOK, biomeAt, linksRight, T, FOG_Y, PLOT, DISTRICTS, RESERVED, coastY, isLand, districtAt, ground, slots, isSlot, isPlot, isCommon, isRoad, HOME_KINDS, PATRON_HOME_KINDS, PLAIN_MODELS, HOME_PAINTS, plainLook, homeLayout, footprint, unlocked, placeAll, homeSpot, SHIP_STAGES, SHIP_GOAL, shipStage, planksFor, SHARE_PLANKS, FOUNDER_LIMIT, isFounder, foundersLeft, raceCounts, check, PROP_TYPES, PLACES, inPlot, freeSpot, camp, tentsFor, CAMP_MAX, LANDMARKS, LANDMARK_TYPES, LANDMARK_PLACES, landmarkSpot, landmarkTiles, clearingRadius, frontier, LANDMARK_MAX_STAGE: 6, fieldAt, fieldKind, UPGRADES, upgrades, nextUpgrade, upgradeReach, upgradeCovers, UPGRADE_CENTRE, WORKS, WORK_TYPES, workOf, workSpot, route };
+  LH.map = { ISLE, isIsle, isleDist, ISLE_MILESTONES, isleStage, ISLE_RUINS, ISLE_ORCHARD, isleSites, SOLITARY_RING, SOLITARY_PLACES, solitaryRing, solitaryTiles, sitesNear, WATER_PROPS, waterSpot, seasonFor, snowfallFor, xmasFor, SEASON_LOOKS, commonFree, homePaths, frontPathOK, biomeAt, linksRight, T, FOG_Y, PLOT, DISTRICTS, RESERVED, coastY, isLand, districtAt, ground, slots, isSlot, isPlot, isCommon, isRoad, HOME_KINDS, PATRON_HOME_KINDS, PLAIN_MODELS, HOME_PAINTS, plainLook, homeLayout, footprint, unlocked, placeAll, homeSpot, SHIP_STAGES, SHIP_GOAL, shipStage, planksFor, SHARE_PLANKS, FOUNDER_LIMIT, isFounder, foundersLeft, raceCounts, check, PROP_TYPES, PLACES, inPlot, freeSpot, camp, tentsFor, CAMP_MAX, LANDMARKS, LANDMARK_TYPES, LANDMARK_PLACES, landmarkSpot, landmarkTiles, clearingRadius, frontier, LANDMARK_MAX_STAGE: 6, fieldAt, fieldKind, UPGRADES, upgrades, nextUpgrade, upgradeReach, upgradeCovers, UPGRADE_CENTRE, WORKS, WORK_TYPES, workOf, workSpot, route };
 })();
